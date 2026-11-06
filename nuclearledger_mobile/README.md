@@ -1,3 +1,35 @@
-# nuclearledger_mobile
+# 核记账 · NuclearLedger
 
-A new Flutter project.
+一个无需登录的 Flutter 本地记账本。明细和统计使用同一份账单，数据保存在当前设备或浏览器。
+
+- **明细**：切换月份查看收入、支出和结余；点击「记一笔」新增账单，点击已有账单可编辑或删除。
+- **导入**：点右上角「导入账单」，选择鲨鱼记账导出的明细文件。导入成功后会跳到最新新增账单所在的月份。
+- **统计**：底部打开「统计」，查看所选月份及其前五个月的收支柱状图，点柱子查看金额。下方可切换收入、支出，查看当月分类占比和排行。
+
+## 运行
+
+需要 Flutter 3.47 / Dart 3.13。先用 `flutter devices` 查看可用设备。
+
+```sh
+flutter pub get
+flutter run                  # 选择 Android 或 iOS 设备
+flutter run -d macos         # Mac 上试用
+flutter run -d chrome        # 浏览器试用
+```
+
+## 导入文件
+
+支持 UTF-8（可带 BOM）及带 BOM 的 UTF-16，支持逗号或 Tab 分隔。需要 `日期`、`收支类型`、`类别`、`金额` 四列，`备注` 可选。日期示例：`2026年01月01日` 或 `2026-01-01`；收支类型填「收入」或「支出」；金额填正数，最多两位小数。
+
+导入前先校验整份文件，遇到无效记录时不写入。日期、类型、类别、金额、备注完全相同的账单按出现次数对比：文件里本就重复出现的账单会保留原有笔数，再导入同一份文件不会增加笔数。编辑或删除过的原始账单，再导入时可能重新加入。
+
+当前版本没有云同步或备份恢复；请保留原始导出文件。此前的联网版设想见 [历史设计](docs/superpowers/specs/2026-10-19-flutter-frontend-design.md)。
+
+## 验证
+
+```sh
+flutter analyze
+flutter test
+```
+
+如需核对真实导出文件，设置 `SHARK_LEDGER_FILE` 为附件路径、`SHARK_LEDGER_TOTALS` 为「总笔数,收入总分,支出总分」，再运行 `flutter test test/attachment_test.dart`。原始账单和对账基准均不入库。

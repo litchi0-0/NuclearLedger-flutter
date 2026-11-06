@@ -1,0 +1,317 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+
+import 'ledger.dart';
+
+const incomeColor = Color(0xff2456af);
+const expenseColor = Color(0xffa84927);
+const _ink = Color(0xff132644);
+const _palette = [
+  Color(0xff2456af),
+  Color(0xffa84927),
+  Color(0xff08766f),
+  Color(0xff75539b),
+  Color(0xff88651d),
+  Color(0xff496581),
+];
+
+String monthLabel(DateTime date) => '${date.year}年${date.month}月';
+
+class MonthSummary extends StatelessWidget {
+  const MonthSummary({super.key, required this.rows});
+  final List<Entry> rows;
+
+  @override
+  Widget build(BuildContext context) {
+    final income = total(rows, true), expense = total(rows, false);
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: _ink,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '本月结余  /  ${rows.length} 笔',
+            style: const TextStyle(color: Color(0xffc1cce0)),
+          ),
+          const SizedBox(height: 5),
+          Text(
+            money(income - expense),
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 34,
+              fontWeight: FontWeight.w800,
+              fontFeatures: [FontFeature.tabularFigures()],
+            ),
+          ),
+          const Divider(height: 26, color: Color(0xff42526f)),
+          Row(
+            children: [
+              Expanded(child: _metric('收入', income, const Color(0xffa9c6ff))),
+              Expanded(child: _metric('支出', expense, const Color(0xffffbf9e))),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _metric(String label, int cents, Color color) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(label, style: TextStyle(color: color)),
+      Text(
+        money(cents),
+        style: const TextStyle(
+          color: Colors.white,
+          fontWeight: FontWeight.w700,
+          fontSize: 17,
+        ),
+      ),
+    ],
+  );
+}
+
+class StatsContent extends StatelessWidget {
+  const StatsContent({
+    super.key,
+    required this.all,
+    required this.monthly,
+    required this.month,
+    required this.income,
+    required this.onIncome,
+  });
+
+  final List<Entry> all, monthly;
+  final DateTime month;
+  final bool income;
+  final ValueChanged<bool> onIncome;
+
+  @override
+  Widget build(BuildContext context) {
+    final ranked = categories(monthly, income).entries.toList();
+    final sum = total(monthly, income);
+    final end = month.year == 1 && month.month < 6 ? month.month - 1 : 5;
+    final months = [
+      for (var i = end; i >= 0; i--) DateTime(month.year, month.month - i),
+    ];
+    final trend = [
+      for (final date in months) (date: date, rows: inMonth(all, date)),
+    ];
+    final values = [
+      for (final point in trend)
+        (
+          date: point.date,
+          income: total(point.rows, true),
+          expense: total(point.rows, false),
+        ),
+    ];
+    final peak = values.fold(
+      1,
+      (n, point) => math.max(n, math.max(point.income, point.expense)),
+    );
+    return Column(
+      children: [
+        _panel([
+          _heading('近六个月收支'),
+          const SizedBox(height: 10),
+          const Wrap(
+            spacing: 16,
+            children: [_Legend('收入', incomeColor), _Legend('支出', expenseColor)],
+          ),
+          const SizedBox(height: 12),
+          if (values.every((p) => p.income == 0 && p.expense == 0))
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 28),
+              child: Text('这段时间还没有收支记录'),
+            )
+          else
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                for (final point in values)
+                  Expanded(
+                    child: Tooltip(
+                      triggerMode: TooltipTriggerMode.tap,
+                      message:
+                          '${monthLabel(point.date)}\n收入 ${money(point.income)}\n支出 ${money(point.expense)}',
+                      child: Column(
+                        children: [
+                          SizedBox(
+                            height: 110,
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                _bar(point.income / peak, incomeColor),
+                                const SizedBox(width: 4),
+                                _bar(point.expense / peak, expenseColor),
+                              ],
+                            ),
+                          ),
+                          const Divider(height: 8),
+                          Text(
+                            '${point.date.month}月',
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+        ]),
+        const SizedBox(height: 12),
+        _panel([
+          _heading('类别分布'),
+          const SizedBox(height: 12),
+          SegmentedButton<bool>(
+            segments: const [
+              ButtonSegment(value: false, label: Text('支出')),
+              ButtonSegment(value: true, label: Text('收入')),
+            ],
+            selected: {income},
+            onSelectionChanged: (s) => onIncome(s.first),
+          ),
+          const SizedBox(height: 16),
+          if (ranked.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 20),
+              child: Text('当月没有${income ? '收入' : '支出'}记录'),
+            )
+          else ...[
+            Center(
+              child: SizedBox.square(
+                dimension: 150,
+                child: CustomPaint(
+                  painter: _Donut(ranked.map((e) => e.value / sum).toList()),
+                  child: Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          money(sum),
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 16,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            for (final (index, item) in ranked.indexed)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 7),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: _Legend(
+                        item.key,
+                        _palette[index % _palette.length],
+                      ),
+                    ),
+                    Text(
+                      money(item.value),
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    SizedBox(
+                      width: 60,
+                      child: Text(
+                        '${(item.value * 100 / sum).toStringAsFixed(1)}%',
+                        textAlign: TextAlign.end,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ]),
+      ],
+    );
+  }
+
+  Widget _heading(String title) => Text(
+    title,
+    style: const TextStyle(
+      fontSize: 18,
+      fontWeight: FontWeight.w800,
+      color: _ink,
+    ),
+  );
+
+  Widget _panel(List<Widget> children) => Container(
+    width: double.infinity,
+    padding: const EdgeInsets.all(16),
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(16),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: children,
+    ),
+  );
+
+  Widget _bar(double fraction, Color color) => Container(
+    width: 10,
+    height: fraction == 0 ? 0 : math.max(2, fraction * 110),
+    decoration: BoxDecoration(
+      color: color,
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(3)),
+    ),
+  );
+}
+
+class _Legend extends StatelessWidget {
+  const _Legend(this.label, this.color);
+  final String label;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      DecoratedBox(
+        decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        child: const SizedBox.square(dimension: 9),
+      ),
+      const SizedBox(width: 8),
+      Flexible(
+        child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+      ),
+    ],
+  );
+}
+
+class _Donut extends CustomPainter {
+  const _Donut(this.fractions);
+  final List<double> fractions;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = (Offset.zero & size).deflate(11);
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 22;
+    var start = -math.pi / 2;
+    for (final (index, fraction) in fractions.indexed) {
+      final sweep = fraction * math.pi * 2;
+      paint.color = _palette[index % _palette.length];
+      canvas.drawArc(rect, start, sweep, false, paint);
+      start += sweep;
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Donut oldDelegate) => oldDelegate.fractions != fractions;
+}
