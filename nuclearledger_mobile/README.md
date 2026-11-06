@@ -10,6 +10,8 @@ Flutter 记账本，支持本地账本和 NuclearLedger 服务器账本。两种
 
 Android 可在账本菜单开启「跨 App 悬浮」。首次需在系统设置授权；切到桌面或其他 App 后可轻点核桃互动，长按返回并记账。iOS 支持 App 内悬浮。
 
+规划中：[核桃果园：五阶段成长、种树与重复领种](docs/核桃果园设计.md)。
+
 ## 运行
 
 需要 Flutter 3.47 / Dart 3.13。先用 `flutter devices` 查看可用设备。
