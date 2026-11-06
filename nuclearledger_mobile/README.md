@@ -24,6 +24,11 @@ flutter run -d <设备ID> --dart-define=LEDGER_API_URL=https://你的服务域�
 
 默认 App Key 为 `nl_flutter_2026`；如需更换，可使用 `--dart-define=LEDGER_APP_KEY=...`。账号按 App Key 隔离；如果原账本属于 Web 应用，请用 `--dart-define=LEDGER_APP_KEY=nl_web_2026` 连接同一套账本。公开部署请使用 HTTPS；Android 的本地 HTTP 设置仅用于 Debug 构建。
 
+### 远程连接排查
+
+- **SSH 登录失败**：用 `ssh -v 登录用户名@服务器IP` 重试。若提示 `Permission denied`，连接已到认证阶段，核对登录用户名和私钥；若提示连接超时，检查来源网络、云安全组和 SSH 端口。
+- **网页打不开**：用 `curl -v --connect-timeout 5 https://部署域名/` 检查。若 443 拒绝连接，先检查 HTTPS 入口是否监听 443，再检查防火墙和云安全组规则。HTTP 首页能打开，只能说明该网页入口有响应，还需用实际部署的域名和 API 地址单独验证后端。
+
 ## 导入账单
 
 在当前账本右上角点「导入账单」，可直接选择鲨鱼记账明细。支持 UTF-8（可带 BOM）及带 BOM 的 UTF-16，支持逗号或 Tab 分隔。需要 `日期`、`收支类型`、`类别`、`金额` 四列，`备注` 可选。日期示例：`2026年01月01日` 或 `2026-01-01`；类型填「收入」或「支出」；金额填正数，最多两位小数。
