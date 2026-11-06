@@ -31,6 +31,8 @@ flutter run -d <设备ID> --dart-define=LEDGER_API_URL=https://你的服务域�
 - **SSH 登录失败**：用 `ssh -v 登录用户名@服务器IP` 重试。若提示 `Permission denied`，连接已到认证阶段，核对登录用户名和私钥；若提示连接超时，检查来源网络、云安全组和 SSH 端口。
 - **网页打不开**：用 `curl -v --connect-timeout 5 https://部署域名/` 检查。若 443 拒绝连接，先检查 HTTPS 入口是否监听 443，再检查防火墙和云安全组规则。HTTP 首页能打开，只能说明该网页入口有响应，还需用实际部署的域名和 API 地址单独验证后端。
 
+`www.cshyt.com` 的 Nginx 站点配置在服务器的 `/etc/nginx/conf.d/tech-portfolio.conf`，同时监听 80 和 443。Let's Encrypt 证书由 `certbot.timer` 自动续期，续期成功后会检查配置并重载 Nginx。维护时可执行 `sudo certbot renew --cert-name www.cshyt.com --dry-run` 验证续期，再从外网访问 HTTPS 首页。
+
 ## 导入账单
 
 在当前账本右上角点「导入账单」，可直接选择鲨鱼记账明细。支持 UTF-8（可带 BOM）及带 BOM 的 UTF-16，支持逗号或 Tab 分隔。需要 `日期`、`收支类型`、`类别`、`金额` 四列，`备注` 可选。日期示例：`2026年01月01日` 或 `2026-01-01`；类型填「收入」或「支出」；金额填正数，最多两位小数。
