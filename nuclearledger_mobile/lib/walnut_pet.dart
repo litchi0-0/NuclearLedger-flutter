@@ -1,14 +1,18 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'walnut_orchard_state.dart';
+
 enum WalnutStage {
-  sprout(0, '小芽'),
-  leaves(5, '展叶'),
-  bud(20, '花苞'),
-  bloom(60, '开花');
+  seed(0, '核桃'),
+  cracked(5, '破壳'),
+  leaves(20, '长叶'),
+  sapling(40, '小树'),
+  tree(60, '大树');
 
   const WalnutStage(this.threshold, this.label);
   final int threshold;
@@ -17,7 +21,7 @@ enum WalnutStage {
   static WalnutStage at(int count) =>
       values.lastWhere((stage) => count >= stage.threshold);
 
-  WalnutStage? get next => this == bloom ? null : values[index + 1];
+  WalnutStage? get next => this == tree ? null : values[index + 1];
 }
 
 class WalnutProgress extends ChangeNotifier {
@@ -27,8 +31,24 @@ class WalnutProgress extends ChangeNotifier {
   int count = 0;
   int localInteractions = 0;
   int systemInteractions = 0;
-  int get affection => localInteractions + systemInteractions;
-  int get growth => count + affection;
+  WalnutOrchard orchard = const WalnutOrchard();
+  bool savingOrchard = false;
+  int get affection => orchard.active
+      ? math.max(0, localInteractions - orchard.startLocal) +
+            math.max(0, systemInteractions - orchard.startSystem)
+      : 0;
+  int get growth => orchard.active
+      ? math.min(
+          WalnutStage.tree.threshold,
+          math.max(0, count - orchard.startCount) + affection,
+        )
+      : 0;
+  int get nativeBaseGrowth =>
+      count -
+      orchard.startCount +
+      localInteractions -
+      orchard.startLocal -
+      orchard.startSystem;
   int quickEntryRequests = 0;
   bool visible = true;
   bool left = false;
@@ -45,7 +65,8 @@ class WalnutProgress extends ChangeNotifier {
       _loading ??= _load().whenComplete(() => _loading = null);
 
   Future<void> _load() async {
-    count = math.max(0, await prefs.getInt('walnut.count') ?? 0);
+    final oldCount = await prefs.getInt('walnut.count');
+    count = math.max(0, oldCount ?? 0);
     localInteractions = math.max(
       0,
       await prefs.getInt('walnut.interactions') ?? 0,
@@ -53,6 +74,21 @@ class WalnutProgress extends ChangeNotifier {
     visible = await prefs.getBool('walnut.visible') ?? true;
     left = await prefs.getBool('walnut.left') ?? false;
     height = (await prefs.getDouble('walnut.height') ?? .28).clamp(0, 1);
+    final savedOrchard = await prefs.getString('walnut.orchard.v1');
+    orchard = savedOrchard != null
+        ? WalnutOrchard.fromJson(
+            jsonDecode(savedOrchard) as Map<String, dynamic>,
+          )
+        : WalnutOrchard(
+            active:
+                oldCount != null ||
+                localInteractions > 0 ||
+                systemInteractions > 0 ||
+                await prefs.getString('ledger.entries.v1') != null,
+          );
+    if (savedOrchard == null) {
+      await prefs.setString('walnut.orchard.v1', jsonEncode(orchard.toJson()));
+    }
     ready = true;
     if (!_disposed) notifyListeners();
   }
@@ -68,12 +104,80 @@ class WalnutProgress extends ChangeNotifier {
   }
 
   Future<void> interact() async {
-    if (!ready || _disposed) return;
+    if (!ready || _disposed || !orchard.active) return;
     final previous = stage;
     localInteractions++;
     evolved = stage != previous;
     notifyListeners();
     await prefs.setInt('walnut.interactions', localInteractions);
+  }
+
+  int untilFruit(WalnutTree tree) =>
+      tree.pickedAt == null ? 0 : math.max(0, 3 - (count - tree.pickedAt!));
+  bool hasFruit(WalnutTree tree) => untilFruit(tree) == 0;
+
+  Future<bool> claimFirst() async {
+    if (!ready || orchard.active || orchard.trees.isNotEmpty) return false;
+    return _saveOrchard(_newPet(orchard.trees));
+  }
+
+  Future<bool> plant(int plot) async {
+    if (!ready ||
+        !orchard.active ||
+        stage != WalnutStage.tree ||
+        plot < 0 ||
+        plot >= orchard.plotCount ||
+        orchard.trees.any((tree) => tree.plot == plot)) {
+      return false;
+    }
+    return _saveOrchard(
+      WalnutOrchard(
+        trees: [
+          ...orchard.trees,
+          (plot: plot, planted: DateTime.now(), pickedAt: null),
+        ],
+      ),
+    );
+  }
+
+  Future<bool> claimFruit(int plot) async {
+    if (!ready ||
+        orchard.active ||
+        !orchard.trees.any((tree) => tree.plot == plot && hasFruit(tree))) {
+      return false;
+    }
+    return _saveOrchard(
+      _newPet([
+        for (final tree in orchard.trees)
+          if (tree.plot == plot)
+            (plot: tree.plot, planted: tree.planted, pickedAt: count)
+          else
+            tree,
+      ]),
+    );
+  }
+
+  WalnutOrchard _newPet(List<WalnutTree> trees) => WalnutOrchard(
+    active: true,
+    startCount: count,
+    startLocal: localInteractions,
+    startSystem: systemInteractions,
+    trees: trees,
+  );
+
+  Future<bool> _saveOrchard(WalnutOrchard next) async {
+    if (savingOrchard || _disposed) return false;
+    savingOrchard = true;
+    notifyListeners();
+    try {
+      await prefs.setString('walnut.orchard.v1', jsonEncode(next.toJson()));
+      orchard = next;
+      evolved = false;
+      return true;
+    } finally {
+      savingOrchard = false;
+      if (!_disposed) notifyListeners();
+    }
   }
 
   void updateSystem(int interactions, {required bool quickEntry}) {
@@ -172,6 +276,7 @@ class _WalnutOverlayState extends State<WalnutOverlay>
     if (!widget.active ||
         !widget.progress.ready ||
         !widget.progress.visible ||
+        !widget.progress.orchard.active ||
         reduced) {
       idleTimer?.cancel();
       idleTimer = null;
@@ -229,6 +334,7 @@ class _WalnutOverlayState extends State<WalnutOverlay>
         final canShow =
             pet.ready &&
             pet.visible &&
+            pet.orchard.active &&
             bounds.maxHeight >= size + 88 &&
             bounds.maxWidth - padding.horizontal >= size + 2 * inset;
         return Stack(
@@ -383,36 +489,102 @@ class _WalnutPainter extends CustomPainter {
       canvas.restore();
     }
 
-    oval(24, 43, 30, 3, const Color(0x24894e35));
-    final expanded = stage != WalnutStage.sprout;
-    leaf(
-      24,
-      19,
-      (expanded ? -.98 : -.76) - flourish * .16 + sway,
-      expanded ? 18 : 14,
-      const Color(0xff719954),
-    );
-    leaf(
-      24,
-      19,
-      (expanded ? .76 : .46) + flourish * .16 + sway,
-      expanded ? 18 : 15,
-      const Color(0xff588447),
-    );
-    if (stage == WalnutStage.bud) {
-      oval(24, 10, 7, 10, const Color(0xffefbe68));
-    } else if (stage == WalnutStage.bloom) {
-      for (var i = 0; i < 5; i++) {
-        final a = math.pi * 2 * i / 5;
-        oval(
-          24 + math.cos(a) * 4,
-          10 + math.sin(a) * 4,
-          6,
-          6,
-          const Color(0xffffe5a1),
-        );
+    void face(double y, {double spacing = 6}) {
+      final ink = Paint()
+        ..color = const Color(0xff374638)
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round
+        ..strokeWidth = 1.3;
+      for (final x in [24 - spacing, 24 + spacing]) {
+        if (happy) {
+          canvas.drawPath(
+            Path()
+              ..moveTo(x - 2, y + 1)
+              ..quadraticBezierTo(x, y - 3, x + 2, y + 1),
+            ink,
+          );
+        } else if (blink) {
+          canvas.drawLine(Offset(x - 1.5, y), Offset(x + 1.5, y), ink);
+        } else {
+          oval(x, y, 2.5, 3.3, const Color(0xff374638));
+        }
       }
-      oval(24, 10, 5, 5, const Color(0xffce8444));
+      canvas.drawPath(
+        Path()
+          ..moveTo(22, y + 2)
+          ..quadraticBezierTo(24, y + 5, 26, y + 2),
+        ink,
+      );
+    }
+
+    oval(24, 43, 30, 3, const Color(0x24894e35));
+    if (stage == WalnutStage.seed) {
+      canvas.translate(24, 26);
+      canvas.rotate(sway * 2);
+      canvas.translate(-24, -26);
+      oval(24, 26, 34, 33, const Color(0xffa96943));
+      oval(24, 24, 31, 28, const Color(0xffcb925c));
+      canvas.drawPath(
+        Path()
+          ..moveTo(8, 28)
+          ..quadraticBezierTo(23, 33, 40, 27),
+        Paint()
+          ..color = const Color(0xff845033)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.8,
+      );
+      face(22);
+      canvas.restore();
+      return;
+    }
+    if (stage == WalnutStage.sapling || stage == WalnutStage.tree) {
+      final mature = stage == WalnutStage.tree;
+      if (mature) {
+        oval(24, 42, 37, 7, const Color(0xffb38358));
+      } else {
+        oval(24, 38, 30, 12, const Color(0xffae734c));
+        oval(24, 35, 29, 6, const Color(0xffc98e5c));
+      }
+      canvas.drawPath(
+        Path()
+          ..moveTo(mature ? 17 : 20, 40)
+          ..quadraticBezierTo(23, 27, 20, 15)
+          ..lineTo(15, 10)
+          ..lineTo(19, 8)
+          ..lineTo(25, 18)
+          ..lineTo(32, 10)
+          ..lineTo(35, 14)
+          ..quadraticBezierTo(25, 23, mature ? 31 : 27, 40)
+          ..close(),
+        fill..color = const Color(0xffa66e49),
+      );
+      if (mature) {
+        oval(24 + sway * 5, 12, 28, 18, const Color(0xff719954));
+        oval(12 + sway * 5, 19, 21, 15, const Color(0xff688e4b));
+        oval(35 + sway * 5, 17, 22, 16, const Color(0xff588447));
+        oval(13, 21, 5, 6, const Color(0xffd2945c));
+        oval(35, 21, 5, 6, const Color(0xffd2945c));
+      } else {
+        leaf(20, 18, -.98 + sway, 17, const Color(0xff719954));
+        leaf(25, 14, .18 + sway, 13, const Color(0xff82a65e));
+        leaf(30, 20, .92 + sway, 17, const Color(0xff588447));
+      }
+      face(mature ? 33 : 29, spacing: mature ? 3.5 : 2.8);
+      canvas.restore();
+      return;
+    }
+
+    if (stage == WalnutStage.leaves) {
+      leaf(24, 19, -.98 - flourish * .16 + sway, 18, const Color(0xff719954));
+      leaf(24, 19, .76 + flourish * .16 + sway, 18, const Color(0xff588447));
+    } else {
+      canvas.save();
+      canvas.translate(8, 18);
+      canvas.rotate(-.24 + sway);
+      canvas.translate(-8, -18);
+      oval(24, 12, 35, 19, const Color(0xffaf744a));
+      oval(24, 10, 31, 14, const Color(0xffcf985f));
+      canvas.restore();
     }
 
     final head = Rect.fromLTWH(9, 15, 30, 25);
@@ -457,32 +629,10 @@ class _WalnutPainter extends CustomPainter {
       const Rect.fromLTWH(28, 31, 8, 8),
       const Radius.circular(2),
     );
-    canvas.drawRRect(ticket, fill..color = const Color(0xffffeed0));
-    final ink = Paint()
-      ..color = const Color(0xff374638)
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round
-      ..strokeWidth = 1.3;
-    for (final x in [18.0, 30.0]) {
-      if (happy) {
-        canvas.drawPath(
-          Path()
-            ..moveTo(x - 2, 26)
-            ..quadraticBezierTo(x, 22, x + 2, 26),
-          ink,
-        );
-      } else if (blink) {
-        canvas.drawLine(Offset(x - 1.5, 25), Offset(x + 1.5, 25), ink);
-      } else {
-        oval(x, 25, 2.5, 3.3, const Color(0xff374638));
-      }
+    if (stage == WalnutStage.leaves) {
+      canvas.drawRRect(ticket, fill..color = const Color(0xffffeed0));
     }
-    canvas.drawPath(
-      Path()
-        ..moveTo(22, 27)
-        ..quadraticBezierTo(24, 30, 26, 27),
-      ink,
-    );
+    face(25);
     canvas.restore();
   }
 

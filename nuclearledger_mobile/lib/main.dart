@@ -13,6 +13,7 @@ import 'ledger.dart';
 import 'sign_in.dart';
 import 'stats.dart';
 import 'walnut_pet.dart';
+import 'walnut_orchard_page.dart';
 
 void main() => runApp(const MainApp());
 
@@ -55,7 +56,7 @@ class _LedgerHomeState extends State<LedgerHome> with WidgetsBindingObserver {
   static const systemOverlay = MethodChannel('nuclearledger/walnut_overlay');
   bool get supportsSystemOverlay =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
-  int? syncedBaseGrowth;
+  (int, bool)? syncedSystemPet;
   int lastQuickEntry = 0;
   bool readingSystemPet = false;
   static const storageKey = 'ledger.entries.v1';
@@ -77,9 +78,13 @@ class _LedgerHomeState extends State<LedgerHome> with WidgetsBindingObserver {
     walnut.addListener(updateWalnut);
     if (widget.walnut == null && supportsSystemOverlay) {
       WidgetsBinding.instance.addObserver(this);
-      readSystemPet();
     }
-    if (widget.walnut == null) updateWalnutSettings(walnut.load);
+    if (widget.walnut == null) {
+      updateWalnutSettings(() async {
+        if (supportsSystemOverlay) await readSystemPet();
+        if (mounted) await walnut.load();
+      });
+    }
     load();
   }
 
@@ -94,8 +99,8 @@ class _LedgerHomeState extends State<LedgerHome> with WidgetsBindingObserver {
     if (widget.walnut == null &&
         supportsSystemOverlay &&
         walnut.ready &&
-        syncedBaseGrowth != walnut.count + walnut.localInteractions) {
-      syncedBaseGrowth = walnut.count + walnut.localInteractions;
+        syncedSystemPet != (walnut.nativeBaseGrowth, walnut.orchard.active)) {
+      syncedSystemPet = (walnut.nativeBaseGrowth, walnut.orchard.active);
       syncSystemPetStage();
     }
   }
@@ -113,9 +118,17 @@ class _LedgerHomeState extends State<LedgerHome> with WidgetsBindingObserver {
         'snapshot',
       );
       if (!mounted || result == null) return;
+      final quickEntry = result['quickEntry'] == true;
+      if (quickEntry) {
+        Navigator.of(context).popUntil(
+          (route) =>
+              route is! PopupRoute &&
+              route.settings.name != WalnutOrchardPage.routeName,
+        );
+      }
       walnut.updateSystem(
         result['interactions'] as int? ?? 0,
-        quickEntry: result['quickEntry'] == true,
+        quickEntry: quickEntry,
       );
     } on MissingPluginException {
       // No Android window is registered.
@@ -129,12 +142,13 @@ class _LedgerHomeState extends State<LedgerHome> with WidgetsBindingObserver {
   Future<void> syncSystemPetStage() async {
     try {
       await systemOverlay.invokeMethod<void>('setBaseGrowth', {
-        'growth': syncedBaseGrowth,
+        'growth': syncedSystemPet?.$1,
+        'active': syncedSystemPet?.$2,
       });
     } on MissingPluginException {
       // The app-level pet still works without the native Android window.
     } on PlatformException {
-      syncedBaseGrowth = null;
+      syncedSystemPet = null;
     }
   }
 
@@ -444,7 +458,7 @@ class _LedgerHomeState extends State<LedgerHome> with WidgetsBindingObserver {
               const SizedBox(height: 8),
               Text('还差 ${next.threshold - walnut.growth} 点就能${next.label}'),
             ] else
-              const Text('核桃已经开花啦'),
+              const Text('已经长成大树，可以去果园种下'),
           ],
         ),
         actions: [
@@ -520,6 +534,16 @@ class _LedgerHomeState extends State<LedgerHome> with WidgetsBindingObserver {
                 if (value == 'refresh') load(keepMonth: true);
                 if (value == 'logout') Navigator.of(context).pop();
                 if (value == 'growth') showWalnutGrowth();
+                if (value == 'orchard') {
+                  Navigator.of(context).push<void>(
+                    MaterialPageRoute(
+                      settings: const RouteSettings(
+                        name: WalnutOrchardPage.routeName,
+                      ),
+                      builder: (_) => WalnutOrchardPage(pet: walnut),
+                    ),
+                  );
+                }
                 if (value == 'system-pet') showSystemPetSettings();
                 if (value == 'pet') {
                   updateWalnutSettings(
@@ -533,7 +557,9 @@ class _LedgerHomeState extends State<LedgerHome> with WidgetsBindingObserver {
                     value: 'system-pet',
                     child: Text('跨 App 悬浮'),
                   ),
-                if (walnut.ready) ...[
+                if (walnut.ready)
+                  const PopupMenuItem(value: 'orchard', child: Text('核桃果园')),
+                if (walnut.ready && walnut.orchard.active) ...[
                   const PopupMenuItem(value: 'growth', child: Text('核桃成长')),
                   PopupMenuItem(
                     value: 'pet',

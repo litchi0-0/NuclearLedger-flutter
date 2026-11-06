@@ -13,10 +13,13 @@ import 'package:shared_preferences_platform_interface/shared_preferences_async_p
 void main() {
   setUp(() {
     SharedPreferencesAsyncPlatform.instance =
-        InMemorySharedPreferencesAsync.empty();
+        InMemorySharedPreferencesAsync.withData({'walnut.count': 0});
+    const channel = MethodChannel('nuclearledger/walnut_overlay');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (_) async => null);
   });
 
-  testWidgets('新增才成长，展叶后重启保留进度', (tester) async {
+  testWidgets('新增才成长，破壳后重启保留进度', (tester) async {
     final pet = find.bySemanticsLabel('核桃，轻点互动，长按记一笔');
     final semantics = tester.ensureSemantics();
     await tester.pumpWidget(const MainApp());
@@ -164,7 +167,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('好感度 5 · 成长值 5'), findsOneWidget);
     expect(find.text('累计记账 0 笔'), findsOneWidget);
-    expect(find.text('核桃 · 展叶'), findsOneWidget);
+    expect(find.text('核桃 · 破壳'), findsOneWidget);
     semantics.dispose();
   });
 

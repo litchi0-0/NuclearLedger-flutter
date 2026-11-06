@@ -14,10 +14,12 @@ class MainActivity : FlutterActivity() {
     private val settings by lazy { getSharedPreferences("walnut_overlay", MODE_PRIVATE) }
     private var awaitingPermission = false
     private var baseGrowth = 0
+    private var activePet = false
     private var quickEntry = false
     private fun interactions() = settings.getInt("interactions", 0)
     private fun stage(): Int = when {
-        baseGrowth + interactions() >= 60 -> 3
+        baseGrowth + interactions() >= 60 -> 4
+        baseGrowth + interactions() >= 40 -> 3
         baseGrowth + interactions() >= 20 -> 2
         baseGrowth + interactions() >= 5 -> 1
         else -> 0
@@ -35,7 +37,8 @@ class MainActivity : FlutterActivity() {
                         quickEntry = false
                     }
                     "setBaseGrowth" -> {
-                        baseGrowth = (call.argument<Int>("growth") ?: 0).coerceAtLeast(0)
+                        baseGrowth = call.argument<Int>("growth") ?: 0
+                        activePet = call.argument<Boolean>("active") == true
                         result.success(null)
                     }
                     "enable" -> {
@@ -84,7 +87,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onStop() {
         super.onStop()
-        if (!isChangingConfigurations && !isFinishing && !awaitingPermission && enabled() && canOverlay()) {
+        if (!isChangingConfigurations && !isFinishing && !awaitingPermission && activePet && enabled() && canOverlay()) {
             overlay = try {
                 WalnutSystemOverlay(
                     this, settings, ::stage,

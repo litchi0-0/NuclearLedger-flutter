@@ -234,16 +234,86 @@ internal class WalnutSystemOverlay(
                 }, paint)
                 canvas.restore()
             }
-            leaf(if (stage == 0) -44f else -56f, if (stage == 0) 14f else 18f, 0xff719954.toInt())
-            leaf(if (stage == 0) 26f else 44f, if (stage == 0) 15f else 18f, 0xff588447.toInt())
-            if (stage == 2) oval(24f, 10f, 7f, 10f, 0xffefbe68.toInt())
-            if (stage == 3) {
-                repeat(5) { i ->
-                    val a = 2 * PI * i / 5
-                    oval(24f + (kotlin.math.cos(a) * 4).toFloat(), 10f + (sin(a) * 4).toFloat(),
-                        6f, 6f, 0xffffe5a1.toInt())
+            fun face(y: Float, spacing: Float = 6f) {
+                for (x in listOf(24f - spacing, 24f + spacing)) {
+                    oval(x, y, if (blink || happy) 3.4f else 2.5f,
+                        if (blink || happy) 1.1f else 3.3f, 0xff374638.toInt())
                 }
-                oval(24f, 10f, 5f, 5f, 0xffce8444.toInt())
+                paint.color = 0xff374638.toInt()
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = 1.3f
+                paint.strokeCap = Paint.Cap.ROUND
+                canvas.drawPath(Path().apply {
+                    moveTo(22f, y + 2)
+                    quadTo(24f, y + 5, 26f, y + 2)
+                }, paint)
+                paint.style = Paint.Style.FILL
+            }
+            fun finish() {
+                canvas.restore()
+                if (happy) postInvalidateDelayed(if (motionEnabled) 32 else 450)
+                else if (animate) postInvalidateDelayed(if (active) 32 else 250)
+            }
+            if (stage == 0) {
+                canvas.rotate(sway * 2, 24f, 26f)
+                oval(24f, 26f, 34f, 33f, 0xffa96943.toInt())
+                oval(24f, 24f, 31f, 28f, 0xffcb925c.toInt())
+                paint.color = 0xff845033.toInt()
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = 1.8f
+                canvas.drawPath(Path().apply {
+                    moveTo(8f, 28f)
+                    quadTo(23f, 33f, 40f, 27f)
+                }, paint)
+                paint.style = Paint.Style.FILL
+                face(22f)
+                finish()
+                return
+            }
+            if (stage >= 3) {
+                val mature = stage == 4
+                if (mature) oval(24f, 42f, 37f, 7f, 0xffb38358.toInt())
+                else {
+                    oval(24f, 38f, 30f, 12f, 0xffae734c.toInt())
+                    oval(24f, 35f, 29f, 6f, 0xffc98e5c.toInt())
+                }
+                paint.color = 0xffa66e49.toInt()
+                canvas.drawPath(Path().apply {
+                    moveTo(if (mature) 17f else 20f, 40f)
+                    quadTo(23f, 27f, 20f, 15f)
+                    lineTo(15f, 10f)
+                    lineTo(19f, 8f)
+                    lineTo(25f, 18f)
+                    lineTo(32f, 10f)
+                    lineTo(35f, 14f)
+                    quadTo(25f, 23f, if (mature) 31f else 27f, 40f)
+                    close()
+                }, paint)
+                if (mature) {
+                    val bend = sway / 9
+                    oval(24f + bend, 12f, 28f, 18f, 0xff719954.toInt())
+                    oval(12f + bend, 19f, 21f, 15f, 0xff688e4b.toInt())
+                    oval(35f + bend, 17f, 22f, 16f, 0xff588447.toInt())
+                    oval(13f, 21f, 5f, 6f, 0xffd2945c.toInt())
+                    oval(35f, 21f, 5f, 6f, 0xffd2945c.toInt())
+                } else {
+                    leaf(-56f, 17f, 0xff719954.toInt())
+                    leaf(10f, 15f, 0xff82a65e.toInt())
+                    leaf(53f, 17f, 0xff588447.toInt())
+                }
+                face(if (mature) 33f else 29f, if (mature) 3.5f else 2.8f)
+                finish()
+                return
+            }
+            if (stage == 2) {
+                leaf(-56f, 18f, 0xff719954.toInt())
+                leaf(44f, 18f, 0xff588447.toInt())
+            } else {
+                canvas.save()
+                canvas.rotate(-14f + sway, 8f, 18f)
+                oval(24f, 12f, 35f, 19f, 0xffaf744a.toInt())
+                oval(24f, 10f, 31f, 14f, 0xffcf985f.toInt())
+                canvas.restore()
             }
             oval(24f, 27f, 30f, 25f, 0xffbfdda0.toInt())
             paint.color = 0xffbd8153.toInt()
@@ -256,20 +326,12 @@ internal class WalnutSystemOverlay(
                 cubicTo(14f, 44f, 7f, 40f, 5f, 29f)
                 close()
             }, paint)
-            paint.color = 0xffffeed0.toInt()
-            canvas.drawRoundRect(28f, 31f, 36f, 39f, 2f, 2f, paint)
-            for (x in listOf(18f, 30f)) {
-                oval(x, 25f, if (blink || happy) 3.4f else 2.5f, if (blink || happy) 1.1f else 3.3f, 0xff374638.toInt())
+            if (stage == 2) {
+                paint.color = 0xffffeed0.toInt()
+                canvas.drawRoundRect(28f, 31f, 36f, 39f, 2f, 2f, paint)
             }
-            paint.color = 0xff374638.toInt()
-            paint.style = Paint.Style.STROKE
-            paint.strokeWidth = 1.3f
-            paint.strokeCap = Paint.Cap.ROUND
-            canvas.drawPath(Path().apply { moveTo(22f, 27f); quadTo(24f, 30f, 26f, 27f) }, paint)
-            paint.style = Paint.Style.FILL
-            canvas.restore()
-            if (happy) postInvalidateDelayed(if (motionEnabled) 32 else 450)
-            else if (animate) postInvalidateDelayed(if (active) 32 else 250)
+            face(25f)
+            finish()
         }
     }
 }
