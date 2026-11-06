@@ -1,7 +1,9 @@
 import 'dart:convert';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -50,6 +52,10 @@ class _LedgerHomeState extends State<LedgerHome> {
   final prefs = SharedPreferencesAsync();
   late final walnut = widget.walnut ?? WalnutProgress(prefs);
   bool editorOpen = false;
+  static const systemOverlay = MethodChannel('nuclearledger/walnut_overlay');
+  bool get supportsSystemOverlay =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+  WalnutStage? syncedStage;
   static const storageKey = 'ledger.entries.v1';
   List<Entry> entries = [];
   DateTime month = DateTime.now();
@@ -70,7 +76,72 @@ class _LedgerHomeState extends State<LedgerHome> {
     load();
   }
 
-  void updateWalnut() => setState(() {});
+  void updateWalnut() {
+    setState(() {});
+    if (widget.walnut == null &&
+        supportsSystemOverlay &&
+        walnut.ready &&
+        syncedStage != walnut.stage) {
+      syncedStage = walnut.stage;
+      syncSystemPetStage();
+    }
+  }
+
+  Future<void> syncSystemPetStage() async {
+    try {
+      await systemOverlay.invokeMethod<void>('setStage', {
+        'stage': walnut.stage.index,
+      });
+    } on MissingPluginException {
+      // The app-level pet still works without the native Android window.
+    } on PlatformException {
+      syncedStage = null;
+    }
+  }
+
+  Future<void> showSystemPetSettings() async {
+    try {
+      final enabled = await systemOverlay.invokeMethod<bool>('status') ?? false;
+      if (!mounted) return;
+      final action = await showDialog<bool>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          title: const Text('跨 App 悬浮'),
+          content: Text(
+            enabled
+                ? '已开启。切到桌面或其他 App 后显示核桃，点它返回核记账。'
+                : '开启后，切到桌面或其他 App 时也能看到核桃。首次开启需要在系统设置里允许「显示在其他应用上层」。',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialog, !enabled),
+              child: Text(enabled ? '关闭悬浮' : '开启悬浮'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || action == null) return;
+      if (!action) {
+        await systemOverlay.invokeMethod<void>('disable');
+        notify('已关闭跨 App 悬浮');
+        return;
+      }
+      final result = await systemOverlay.invokeMethod<String>('enable');
+      if (result == 'enabled') {
+        notify('已开启跨 App 悬浮');
+      } else if (result != 'permission') {
+        notify('这台设备暂时无法开启跨 App 悬浮');
+      }
+    } on PlatformException {
+      notify('无法更改跨 App 悬浮设置');
+    } on MissingPluginException {
+      notify('这台设备暂时无法开启跨 App 悬浮');
+    }
+  }
 
   @override
   void dispose() {
@@ -436,6 +507,7 @@ class _LedgerHomeState extends State<LedgerHome> {
                 if (value == 'refresh') load(keepMonth: true);
                 if (value == 'logout') Navigator.of(context).pop();
                 if (value == 'growth') showWalnutGrowth();
+                if (value == 'system-pet') showSystemPetSettings();
                 if (value == 'pet') {
                   updateWalnutSettings(
                     () => walnut.setVisible(!walnut.visible),
@@ -443,6 +515,11 @@ class _LedgerHomeState extends State<LedgerHome> {
                 }
               },
               itemBuilder: (_) => [
+                if (supportsSystemOverlay)
+                  const PopupMenuItem(
+                    value: 'system-pet',
+                    child: Text('跨 App 悬浮'),
+                  ),
                 if (walnut.ready) ...[
                   const PopupMenuItem(value: 'growth', child: Text('核桃成长')),
                   PopupMenuItem(

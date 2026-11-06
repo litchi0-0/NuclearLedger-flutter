@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/testing.dart';
 import 'package:nuclearledger_mobile/main.dart';
@@ -119,6 +120,49 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.getRect(body), bodyRect);
     semantics.dispose();
+  });
+
+  testWidgets('跨 App 浮窗要主动开启，也能从账本菜单关闭', (tester) async {
+    const channel = MethodChannel('nuclearledger/walnut_overlay');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final calls = <String>[];
+    var enabled = false;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call.method);
+      switch (call.method) {
+        case 'status':
+          return enabled;
+        case 'enable':
+          enabled = true;
+          return 'enabled';
+        case 'disable':
+          enabled = false;
+      }
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+    await tester.pumpWidget(const MainApp());
+    await tester.pumpAndSettle();
+    expect(calls, ['setStage']);
+
+    Future<void> openSettings() async {
+      await tester.tap(find.byTooltip('账本菜单'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('跨 App 悬浮'));
+      await tester.pumpAndSettle();
+    }
+
+    await openSettings();
+    expect(calls, ['setStage', 'status']);
+    await tester.tap(find.text('开启悬浮'));
+    await tester.pumpAndSettle();
+    expect(enabled, isTrue);
+
+    await openSettings();
+    await tester.tap(find.text('关闭悬浮'));
+    await tester.pumpAndSettle();
+    expect(enabled, isFalse);
   });
 
   testWidgets('服务器只在确认新增成功后累计成长', (tester) async {
