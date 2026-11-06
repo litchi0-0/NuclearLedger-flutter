@@ -48,14 +48,16 @@ class LedgerHome extends StatefulWidget {
   State<LedgerHome> createState() => _LedgerHomeState();
 }
 
-class _LedgerHomeState extends State<LedgerHome> {
+class _LedgerHomeState extends State<LedgerHome> with WidgetsBindingObserver {
   final prefs = SharedPreferencesAsync();
   late final walnut = widget.walnut ?? WalnutProgress(prefs);
   bool editorOpen = false;
   static const systemOverlay = MethodChannel('nuclearledger/walnut_overlay');
   bool get supportsSystemOverlay =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
-  WalnutStage? syncedStage;
+  int? syncedBaseGrowth;
+  int lastQuickEntry = 0;
+  bool readingSystemPet = false;
   static const storageKey = 'ledger.entries.v1';
   List<Entry> entries = [];
   DateTime month = DateTime.now();
@@ -71,31 +73,68 @@ class _LedgerHomeState extends State<LedgerHome> {
   @override
   void initState() {
     super.initState();
+    lastQuickEntry = walnut.quickEntryRequests;
     walnut.addListener(updateWalnut);
+    if (widget.walnut == null && supportsSystemOverlay) {
+      WidgetsBinding.instance.addObserver(this);
+      readSystemPet();
+    }
     if (widget.walnut == null) updateWalnutSettings(walnut.load);
     load();
   }
 
   void updateWalnut() {
     setState(() {});
+    if (lastQuickEntry != walnut.quickEntryRequests) {
+      lastQuickEntry = walnut.quickEntryRequests;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && ModalRoute.of(context)?.isCurrent == true) edit();
+      });
+    }
     if (widget.walnut == null &&
         supportsSystemOverlay &&
         walnut.ready &&
-        syncedStage != walnut.stage) {
-      syncedStage = walnut.stage;
+        syncedBaseGrowth != walnut.count + walnut.localInteractions) {
+      syncedBaseGrowth = walnut.count + walnut.localInteractions;
       syncSystemPetStage();
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) readSystemPet();
+  }
+
+  Future<void> readSystemPet() async {
+    if (readingSystemPet) return;
+    readingSystemPet = true;
+    try {
+      final result = await systemOverlay.invokeMapMethod<String, Object?>(
+        'snapshot',
+      );
+      if (!mounted || result == null) return;
+      walnut.updateSystem(
+        result['interactions'] as int? ?? 0,
+        quickEntry: result['quickEntry'] == true,
+      );
+    } on MissingPluginException {
+      // No Android window is registered.
+    } on PlatformException {
+      // The next resume can retry the snapshot.
+    } finally {
+      readingSystemPet = false;
     }
   }
 
   Future<void> syncSystemPetStage() async {
     try {
-      await systemOverlay.invokeMethod<void>('setStage', {
-        'stage': walnut.stage.index,
+      await systemOverlay.invokeMethod<void>('setBaseGrowth', {
+        'growth': syncedBaseGrowth,
       });
     } on MissingPluginException {
       // The app-level pet still works without the native Android window.
     } on PlatformException {
-      syncedStage = null;
+      syncedBaseGrowth = null;
     }
   }
 
@@ -109,7 +148,7 @@ class _LedgerHomeState extends State<LedgerHome> {
           title: const Text('跨 App 悬浮'),
           content: Text(
             enabled
-                ? '已开启。切到桌面或其他 App 后显示核桃，点它返回核记账。'
+                ? '已开启。切到桌面或其他 App 后显示核桃，轻点互动，长按直接记账。'
                 : '开启后，切到桌面或其他 App 时也能看到核桃。首次开启需要在系统设置里允许「显示在其他应用上层」。',
           ),
           actions: [
@@ -145,6 +184,7 @@ class _LedgerHomeState extends State<LedgerHome> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     walnut.removeListener(updateWalnut);
     if (widget.walnut == null) walnut.dispose();
     backend?.close();
@@ -381,34 +421,6 @@ class _LedgerHomeState extends State<LedgerHome> {
     }
   }
 
-  Future<void> showWalnutMenu() async {
-    final action = await showModalBottomSheet<String>(
-      context: context,
-      builder: (sheet) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.eco_outlined),
-              title: const Text('查看成长'),
-              onTap: () => Navigator.pop(sheet, 'growth'),
-            ),
-            ListTile(
-              leading: const Icon(Icons.visibility_off_outlined),
-              title: const Text('隐藏宠物'),
-              onTap: () => Navigator.pop(sheet, 'hide'),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (!mounted) return;
-    if (action == 'growth') await showWalnutGrowth();
-    if (action == 'hide') {
-      await updateWalnutSettings(() => walnut.setVisible(false));
-    }
-  }
-
   Future<void> showWalnutGrowth() => showDialog<void>(
     context: context,
     builder: (dialog) {
@@ -422,14 +434,15 @@ class _LedgerHomeState extends State<LedgerHome> {
             SizedBox.square(dimension: 96, child: WalnutArt(stage: stage)),
             const SizedBox(height: 12),
             Text('累计记账 ${walnut.count} 笔'),
+            Text('好感度 ${walnut.affection} · 成长值 ${walnut.growth}'),
             const SizedBox(height: 8),
             if (next != null) ...[
               LinearProgressIndicator(
-                value: walnut.count / next.threshold,
+                value: walnut.growth / next.threshold,
                 semanticsLabel: '成长进度',
               ),
               const SizedBox(height: 8),
-              Text('再记 ${next.threshold - walnut.count} 笔就能${next.label}'),
+              Text('还差 ${next.threshold - walnut.growth} 点就能${next.label}'),
             ] else
               const Text('核桃已经开花啦'),
           ],
@@ -562,8 +575,8 @@ class _LedgerHomeState extends State<LedgerHome> {
         body: WalnutOverlay(
           progress: walnut,
           active: enabled && (ModalRoute.isCurrentOf(context) ?? true),
-          onTap: edit,
-          onMenu: showWalnutMenu,
+          onTap: () => updateWalnutSettings(walnut.interact),
+          onQuickEntry: edit,
           onDock: (left, fraction) =>
               updateWalnutSettings(() => walnut.dock(left, fraction)),
           child: loading

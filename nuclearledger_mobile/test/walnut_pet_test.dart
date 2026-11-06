@@ -17,22 +17,22 @@ void main() {
   });
 
   testWidgets('新增才成长，展叶后重启保留进度', (tester) async {
-    final pet = find.bySemanticsLabel('核桃，记一笔');
+    final pet = find.bySemanticsLabel('核桃，轻点互动，长按记一笔');
     final semantics = tester.ensureSemantics();
     await tester.pumpWidget(const MainApp());
     await tester.pumpAndSettle();
 
     Future<void> viewGrowth(String label) async {
-      await tester.longPress(pet);
+      await tester.tap(find.byTooltip('账本菜单'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('查看成长'));
+      await tester.tap(find.text('核桃成长'));
       await tester.pumpAndSettle();
       expect(find.text(label), findsOneWidget);
       await tester.tap(find.text('关闭'));
       await tester.pumpAndSettle();
     }
 
-    await tester.tap(pet);
+    await tester.longPress(pet);
     await tester.pumpAndSettle();
     expect(pet, findsNothing);
     expect(find.byType(EntryEditor), findsOneWidget);
@@ -41,7 +41,7 @@ void main() {
     await viewGrowth('累计记账 0 笔');
 
     for (var i = 0; i < 5; i++) {
-      await tester.tap(pet);
+      await tester.longPress(pet);
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextFormField).first, '8');
       await tester.tap(find.text('餐饮').first);
@@ -72,7 +72,7 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(const MainApp());
     await tester.pumpAndSettle();
-    final pet = find.bySemanticsLabel('核桃，记一笔');
+    final pet = find.bySemanticsLabel('核桃，轻点互动，长按记一笔');
     await tester.drag(pet, const Offset(-300, 80));
     await tester.pumpAndSettle();
     expect(tester.getCenter(pet).dx, lessThan(60));
@@ -81,9 +81,9 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(320, 640));
     await tester.pumpAndSettle();
     expect(tester.getCenter(pet).dx, lessThan(60));
-    await tester.longPress(pet);
+    await tester.tap(find.byTooltip('账本菜单'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('隐藏宠物'));
+    await tester.tap(find.text('隐藏核桃'));
     await tester.pumpAndSettle();
     expect(pet, findsNothing);
     await tester.tap(find.byTooltip('账本菜单'));
@@ -101,7 +101,7 @@ void main() {
     await tester.pumpWidget(const MainApp());
     await tester.pumpAndSettle();
     final body = find.byType(CustomScrollView);
-    final pet = find.bySemanticsLabel('核桃，记一笔');
+    final pet = find.bySemanticsLabel('核桃，轻点互动，长按记一笔');
     final art = find.byType(WalnutArt);
     final bodyRect = tester.getRect(body);
     final petRect = tester.getRect(pet);
@@ -114,11 +114,57 @@ void main() {
     await tester.pump(const Duration(milliseconds: 180));
     expect(tester.widget<WalnutArt>(art).blink, isTrue);
 
-    await tester.longPress(pet);
+    await tester.tap(find.byTooltip('账本菜单'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('隐藏宠物'));
+    await tester.tap(find.text('隐藏核桃'));
     await tester.pumpAndSettle();
     expect(tester.getRect(body), bodyRect);
+    semantics.dispose();
+  });
+
+  testWidgets('轻点只互动，长按记账，后台互动读回不重复', (tester) async {
+    const channel = MethodChannel('nuclearledger/walnut_overlay');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    var systemTaps = 0;
+    var quickEntry = false;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method != 'snapshot') return null;
+      final snapshot = {'interactions': systemTaps, 'quickEntry': quickEntry};
+      quickEntry = false;
+      return snapshot;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final semantics = tester.ensureSemantics();
+    await tester.pumpWidget(const MainApp());
+    await tester.pumpAndSettle();
+
+    final pet = find.bySemanticsLabel('核桃，轻点互动，长按记一笔');
+    await tester.tap(pet);
+    await tester.pumpAndSettle();
+    expect(find.byType(EntryEditor), findsNothing);
+    expect(pet, findsOneWidget);
+
+    systemTaps = 4;
+    quickEntry = true;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.byType(EntryEditor), findsOneWidget);
+    Navigator.of(tester.element(find.byType(EntryEditor))).pop();
+    await tester.pumpAndSettle();
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.byType(EntryEditor), findsNothing);
+
+    await tester.tap(find.byTooltip('账本菜单'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('核桃成长'));
+    await tester.pumpAndSettle();
+    expect(find.text('好感度 5 · 成长值 5'), findsOneWidget);
+    expect(find.text('累计记账 0 笔'), findsOneWidget);
+    expect(find.text('核桃 · 展叶'), findsOneWidget);
     semantics.dispose();
   });
 
@@ -144,7 +190,7 @@ void main() {
 
     await tester.pumpWidget(const MainApp());
     await tester.pumpAndSettle();
-    expect(calls, ['setStage']);
+    expect(calls, ['snapshot', 'setBaseGrowth']);
 
     Future<void> openSettings() async {
       await tester.tap(find.byTooltip('账本菜单'));
@@ -154,7 +200,7 @@ void main() {
     }
 
     await openSettings();
-    expect(calls, ['setStage', 'status']);
+    expect(calls, ['snapshot', 'setBaseGrowth', 'status']);
     await tester.tap(find.text('开启悬浮'));
     await tester.pumpAndSettle();
     expect(enabled, isTrue);

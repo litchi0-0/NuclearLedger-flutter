@@ -25,13 +25,18 @@ class WalnutProgress extends ChangeNotifier {
   final SharedPreferencesAsync prefs;
 
   int count = 0;
+  int localInteractions = 0;
+  int systemInteractions = 0;
+  int get affection => localInteractions + systemInteractions;
+  int get growth => count + affection;
+  int quickEntryRequests = 0;
   bool visible = true;
   bool left = false;
   double height = .28;
   bool ready = false;
   bool evolved = false;
 
-  WalnutStage get stage => WalnutStage.at(count);
+  WalnutStage get stage => WalnutStage.at(growth);
 
   Future<void>? _loading;
   bool _disposed = false;
@@ -41,6 +46,10 @@ class WalnutProgress extends ChangeNotifier {
 
   Future<void> _load() async {
     count = math.max(0, await prefs.getInt('walnut.count') ?? 0);
+    localInteractions = math.max(
+      0,
+      await prefs.getInt('walnut.interactions') ?? 0,
+    );
     visible = await prefs.getBool('walnut.visible') ?? true;
     left = await prefs.getBool('walnut.left') ?? false;
     height = (await prefs.getDouble('walnut.height') ?? .28).clamp(0, 1);
@@ -56,6 +65,24 @@ class WalnutProgress extends ChangeNotifier {
     evolved = stage != previous;
     notifyListeners();
     await prefs.setInt('walnut.count', count);
+  }
+
+  Future<void> interact() async {
+    if (!ready || _disposed) return;
+    final previous = stage;
+    localInteractions++;
+    evolved = stage != previous;
+    notifyListeners();
+    await prefs.setInt('walnut.interactions', localInteractions);
+  }
+
+  void updateSystem(int interactions, {required bool quickEntry}) {
+    if (_disposed) return;
+    final previous = stage;
+    systemInteractions = math.max(systemInteractions, interactions);
+    evolved = stage != previous;
+    if (quickEntry) quickEntryRequests++;
+    notifyListeners();
   }
 
   @override
@@ -85,7 +112,7 @@ class WalnutOverlay extends StatefulWidget {
     required this.progress,
     required this.active,
     required this.onTap,
-    required this.onMenu,
+    required this.onQuickEntry,
     required this.onDock,
     required this.child,
   });
@@ -93,7 +120,7 @@ class WalnutOverlay extends StatefulWidget {
   final WalnutProgress progress;
   final bool active;
   final VoidCallback onTap;
-  final VoidCallback onMenu;
+  final VoidCallback onQuickEntry;
   final void Function(bool, double) onDock;
   final Widget child;
 
@@ -116,7 +143,7 @@ class _WalnutOverlayState extends State<WalnutOverlay>
   late final motion = Listenable.merge([hop, idle]);
   Timer? idleTimer;
   bool reduced = false;
-  late int lastCount = widget.progress.count;
+  late int lastCount = widget.progress.growth;
   bool evolved = false;
   late bool wasReady = widget.progress.ready;
   Offset? drag;
@@ -124,7 +151,7 @@ class _WalnutOverlayState extends State<WalnutOverlay>
   @override
   void initState() {
     super.initState();
-    lastCount = widget.progress.count;
+    lastCount = widget.progress.growth;
     widget.progress.addListener(onProgress);
   }
 
@@ -157,7 +184,7 @@ class _WalnutOverlayState extends State<WalnutOverlay>
   }
 
   void onProgress() {
-    final count = widget.progress.count;
+    final count = widget.progress.growth;
     if (!wasReady || count <= lastCount) {
       wasReady = widget.progress.ready;
       lastCount = count;
@@ -219,14 +246,14 @@ class _WalnutOverlayState extends State<WalnutOverlay>
                 width: size,
                 height: size,
                 child: Semantics(
-                  label: '核桃，记一笔',
+                  label: '核桃，轻点互动，长按记一笔',
                   button: true,
                   child: Material(
                     type: MaterialType.transparency,
                     child: InkWell(
                       customBorder: const CircleBorder(),
                       onTap: widget.onTap,
-                      onLongPress: widget.onMenu,
+                      onLongPress: widget.onQuickEntry,
                       child: GestureDetector(
                         onPanStart: (_) => setState(() => drag = parked),
                         onPanUpdate: (event) => setState(() {

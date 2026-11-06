@@ -13,7 +13,15 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
     private val settings by lazy { getSharedPreferences("walnut_overlay", MODE_PRIVATE) }
     private var awaitingPermission = false
-    private var stage = 0
+    private var baseGrowth = 0
+    private var quickEntry = false
+    private fun interactions() = settings.getInt("interactions", 0)
+    private fun stage(): Int = when {
+        baseGrowth + interactions() >= 60 -> 3
+        baseGrowth + interactions() >= 20 -> 2
+        baseGrowth + interactions() >= 5 -> 1
+        else -> 0
+    }
     private var overlay: WalnutSystemOverlay? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -22,8 +30,12 @@ class MainActivity : FlutterActivity() {
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "status" -> result.success(enabled() && canOverlay())
-                    "setStage" -> {
-                        stage = (call.argument<Int>("stage") ?: 0).coerceIn(0, 3)
+                    "snapshot" -> {
+                        result.success(mapOf("interactions" to interactions(), "quickEntry" to quickEntry))
+                        quickEntry = false
+                    }
+                    "setBaseGrowth" -> {
+                        baseGrowth = (call.argument<Int>("growth") ?: 0).coerceAtLeast(0)
                         result.success(null)
                     }
                     "enable" -> {
@@ -74,10 +86,17 @@ class MainActivity : FlutterActivity() {
         super.onStop()
         if (!isChangingConfigurations && !isFinishing && !awaitingPermission && enabled() && canOverlay()) {
             overlay = try {
-                WalnutSystemOverlay(this, settings, stage) {
-                    startActivity(Intent(this, MainActivity::class.java)
-                        .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_NEW_TASK))
-                }.takeIf { it.show() }
+                WalnutSystemOverlay(
+                    this, settings, ::stage,
+                    interact = {
+                        settings.edit().putInt("interactions", interactions() + 1).apply()
+                    },
+                    openLedger = {
+                        quickEntry = true
+                        startActivity(Intent(this, MainActivity::class.java)
+                            .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_NEW_TASK))
+                    },
+                ).takeIf { it.show() }
             } catch (error: RuntimeException) {
                 Log.w("WalnutOverlay", "Could not create the floating pet", error)
                 null

@@ -25,7 +25,8 @@ import kotlin.math.sin
 internal class WalnutSystemOverlay(
     context: Context,
     private val prefs: SharedPreferences,
-    private val stage: Int,
+    private val currentStage: () -> Int,
+    private val interact: () -> Unit,
     private val openLedger: () -> Unit,
 ) {
     private val windowContext = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -112,17 +113,37 @@ internal class WalnutSystemOverlay(
         private var windowX = 0
         private var windowY = 0
         private var moving = false
+        private var longPressed = false
+        private var interactionAt = -1000L
+        private val hold = Runnable {
+            if (!moving && isAttachedToWindow) performLongClick()
+        }
         private val epoch = SystemClock.uptimeMillis()
 
         init {
-            contentDescription = "核桃，打开核记账"
+            contentDescription = "核桃，轻点互动，长按记一笔"
             isClickable = true
+            isLongClickable = true
         }
 
         override fun performClick(): Boolean {
             super.performClick()
+            interact()
+            interactionAt = SystemClock.uptimeMillis()
+            invalidate()
+            return true
+        }
+
+        override fun performLongClick(): Boolean {
+            longPressed = true
+            super.performLongClick()
             openLedger()
             return true
+        }
+
+        override fun onDetachedFromWindow() {
+            removeCallbacks(hold)
+            super.onDetachedFromWindow()
         }
 
         override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -133,19 +154,27 @@ internal class WalnutSystemOverlay(
                     windowX = params.x
                     windowY = params.y
                     moving = false
+                    longPressed = false
+                    removeCallbacks(hold)
+                    postDelayed(hold, ViewConfiguration.getLongPressTimeout().toLong())
                 }
                 MotionEvent.ACTION_MOVE -> {
+                    if (longPressed) return true
                     val dx = event.rawX - startX
                     val dy = event.rawY - startY
                     if (hypot(dx, dy) > slop) moving = true
                     if (moving) {
+                        removeCallbacks(hold)
                         val bounds = limits()
                         params.x = (windowX + dx.roundToInt()).coerceIn(bounds.left, bounds.right)
                         params.y = (windowY + dy.roundToInt()).coerceIn(bounds.top, bounds.bottom)
                         update()
+                        invalidate()
                     }
                 }
                 MotionEvent.ACTION_UP -> {
+                    removeCallbacks(hold)
+                    if (longPressed) return true
                     if (!moving) return performClick()
                     val bounds = limits()
                     dockLeft = params.x < (bounds.left + bounds.right) / 2
@@ -153,12 +182,15 @@ internal class WalnutSystemOverlay(
                         dockHeight = (params.y - bounds.top).toFloat() / bounds.height()
                     }
                     prefs.edit().putBoolean("left", dockLeft).putFloat("height", dockHeight).apply()
-                    reposition()
                     moving = false
+                    reposition()
+                    invalidate()
                 }
                 MotionEvent.ACTION_CANCEL -> {
+                    removeCallbacks(hold)
                     moving = false
                     reposition()
+                    invalidate()
                 }
             }
             return true
@@ -168,9 +200,17 @@ internal class WalnutSystemOverlay(
             super.onDraw(canvas)
             val motionEnabled = android.animation.ValueAnimator.areAnimatorsEnabled()
             val animate = !moving && motionEnabled
-            val phase = ((SystemClock.uptimeMillis() - epoch) % 3000) / 1400f
+            val now = SystemClock.uptimeMillis()
+            val reaction = (now - interactionAt) / 450f
+            val happy = reaction < 1f && !moving
+            val stage = currentStage()
+            val phase = ((now - epoch) % 3000) / 1400f
             val active = animate && phase < 1f
-            val lift = if (active) (sin(PI * phase) * 3).toFloat() else 0f
+            val lift = when {
+                happy && motionEnabled -> (sin(PI * reaction) * 6).toFloat()
+                active -> (sin(PI * phase) * 3).toFloat()
+                else -> 0f
+            }
             val blink = active && phase in 0.4f..0.51f
             val sway = if (active) (sin(PI * 2 * phase) * 8).toFloat() else 0f
             val scale = width / 56f
@@ -219,7 +259,7 @@ internal class WalnutSystemOverlay(
             paint.color = 0xffffeed0.toInt()
             canvas.drawRoundRect(28f, 31f, 36f, 39f, 2f, 2f, paint)
             for (x in listOf(18f, 30f)) {
-                oval(x, 25f, if (blink) 3.4f else 2.5f, if (blink) 1.1f else 3.3f, 0xff374638.toInt())
+                oval(x, 25f, if (blink || happy) 3.4f else 2.5f, if (blink || happy) 1.1f else 3.3f, 0xff374638.toInt())
             }
             paint.color = 0xff374638.toInt()
             paint.style = Paint.Style.STROKE
@@ -228,7 +268,8 @@ internal class WalnutSystemOverlay(
             canvas.drawPath(Path().apply { moveTo(22f, 27f); quadTo(24f, 30f, 26f, 27f) }, paint)
             paint.style = Paint.Style.FILL
             canvas.restore()
-            if (animate) postInvalidateDelayed(if (active) 32 else 250)
+            if (happy) postInvalidateDelayed(if (motionEnabled) 32 else 450)
+            else if (animate) postInvalidateDelayed(if (active) 32 else 250)
         }
     }
 }
