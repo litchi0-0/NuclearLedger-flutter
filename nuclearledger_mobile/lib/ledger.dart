@@ -1,7 +1,20 @@
 import 'dart:convert';
 
 class Entry {
-  const Entry(this.date, this.income, this.category, this.cents, this.note);
+  const Entry(
+    this.date,
+    this.income,
+    this.category,
+    this.cents,
+    this.note, {
+    this.id,
+    this.accountId,
+    this.accountName,
+    this.serverTime,
+  });
+
+  final int? id, accountId;
+  final String? accountName, serverTime;
 
   final DateTime date;
   final bool income;
