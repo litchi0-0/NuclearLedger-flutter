@@ -1,0 +1,165 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/testing.dart';
+import 'package:nuclearledger_mobile/main.dart';
+import 'package:nuclearledger_mobile/backend.dart';
+import 'package:nuclearledger_mobile/ledger.dart';
+import 'package:nuclearledger_mobile/entry_editor.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+
+void main() {
+  setUp(() {
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.empty();
+  });
+
+  testWidgets('新增才成长，展叶后重启保留进度', (tester) async {
+    final pet = find.bySemanticsLabel('核桃，记一笔');
+    final semantics = tester.ensureSemantics();
+    await tester.pumpWidget(const MainApp());
+    await tester.pumpAndSettle();
+
+    Future<void> viewGrowth(String label) async {
+      await tester.longPress(pet);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('查看成长'));
+      await tester.pumpAndSettle();
+      expect(find.text(label), findsOneWidget);
+      await tester.tap(find.text('关闭'));
+      await tester.pumpAndSettle();
+    }
+
+    await tester.tap(pet);
+    await tester.pumpAndSettle();
+    expect(pet, findsNothing);
+    expect(find.byType(EntryEditor), findsOneWidget);
+    Navigator.of(tester.element(find.byType(EntryEditor))).pop();
+    await tester.pumpAndSettle();
+    await viewGrowth('累计记账 0 笔');
+
+    for (var i = 0; i < 5; i++) {
+      await tester.tap(pet);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField).first, '8');
+      await tester.tap(find.text('餐饮').first);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('保存账单'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('保存账单'));
+      await tester.pumpAndSettle();
+    }
+    await viewGrowth('累计记账 5 笔');
+
+    await tester.tap(find.text('餐饮').first);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('保存账单'));
+    await tester.tap(find.text('保存账单'));
+    await tester.pumpAndSettle();
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MainApp());
+    await tester.pumpAndSettle();
+    await viewGrowth('累计记账 5 笔');
+    semantics.dispose();
+  });
+
+  testWidgets('拖动吸到左边，隐藏后可从菜单恢复', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await tester.binding.setSurfaceSize(const Size(360, 680));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(const MainApp());
+    await tester.pumpAndSettle();
+    final pet = find.bySemanticsLabel('核桃，记一笔');
+    await tester.drag(pet, const Offset(-300, 80));
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(pet).dx, lessThan(60));
+    await tester.tap(find.text('统计'));
+    await tester.pumpAndSettle();
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(pet).dx, lessThan(60));
+    await tester.longPress(pet);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('隐藏宠物'));
+    await tester.pumpAndSettle();
+    expect(pet, findsNothing);
+    await tester.tap(find.byTooltip('账本菜单'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('显示核桃'));
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(pet).dx, lessThan(60));
+    semantics.dispose();
+  });
+
+  testWidgets('服务器只在确认新增成功后累计成长', (tester) async {
+    final backend = _TestBackend();
+    await tester.pumpWidget(MaterialApp(home: LedgerHome(backend: backend)));
+    await tester.pumpAndSettle();
+
+    Future<void> addEntry() async {
+      await tester.tap(find.text('记一笔'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField).first, '8');
+      await tester.tap(find.text('餐饮'));
+      await tester.ensureVisible(find.text('保存账单'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('保存账单'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.tap(find.text('现金'));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> expectCount(int count) async {
+      await tester.tap(find.byTooltip('账本菜单'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('核桃成长'));
+      await tester.pumpAndSettle();
+      expect(find.text('累计记账 $count 笔'), findsOneWidget);
+      await tester.tap(find.text('关闭'));
+      await tester.pumpAndSettle();
+    }
+
+    await addEntry();
+    expect(find.text('操作未完成：测试失败'), findsOneWidget);
+    await expectCount(0);
+    backend.fail = false;
+    await addEntry();
+    await expectCount(1);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MainApp());
+    await tester.pumpAndSettle();
+    await expectCount(1);
+  });
+}
+
+class _TestBackend extends LedgerBackend {
+  _TestBackend()
+    : super(
+        Uri.parse('http://localhost'),
+        'test',
+        client: MockClient(
+          (_) async => throw StateError('Unexpected HTTP request'),
+        ),
+      );
+  bool fail = true;
+
+  @override
+  Future<List<Entry>> entries() async => [];
+
+  @override
+  Future<List<LedgerAccount>> accounts() async => [(id: 1, name: '现金')];
+
+  @override
+  Future<Entry> writeEntry(
+    Entry entry,
+    int accountId, {
+    Entry? existing,
+  }) async {
+    if (fail) throw const ApiError('测试失败');
+    return entry;
+  }
+}
