@@ -2,14 +2,17 @@ package com.example.nuclearledger_mobile
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.Rect
+import android.graphics.RectF
 import android.os.Build
 import android.os.SystemClock
 import android.util.DisplayMetrics
+import android.util.Log
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -106,7 +109,21 @@ internal class WalnutSystemOverlay(
     }
 
     private inner class PetView(context: Context) : View(context) {
-        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        private val stageNames = listOf("seed", "cracked", "leaves", "sapling", "tree")
+        private val sprites = mutableMapOf<Int, Bitmap?>()
+        private val spriteBounds = RectF(4f, 4f, 52f, 52f)
+
+        private fun sprite(stage: Int): Bitmap? = sprites.getOrPut(stage) {
+            try {
+                val path = "flutter_assets/assets/walnut/${stageNames[stage]}.png"
+                context.assets.open(path).use { BitmapFactory.decodeStream(it) }
+            } catch (error: java.io.IOException) {
+                Log.w("WalnutOverlay", "Could not load walnut sprite", error)
+                null
+            }
+        }
+
         private val slop = ViewConfiguration.get(context).scaledTouchSlop
         private var startX = 0f
         private var startY = 0f
@@ -143,6 +160,7 @@ internal class WalnutSystemOverlay(
 
         override fun onDetachedFromWindow() {
             removeCallbacks(hold)
+            sprites.clear()
             super.onDetachedFromWindow()
         }
 
@@ -211,127 +229,18 @@ internal class WalnutSystemOverlay(
                 active -> (sin(PI * phase) * 3).toFloat()
                 else -> 0f
             }
-            val blink = active && phase in 0.4f..0.51f
-            val sway = if (active) (sin(PI * 2 * phase) * 8).toFloat() else 0f
-            val scale = width / 56f
+            val sway = if (active) (sin(PI * 2 * phase) * 4).toFloat() else 0f
+            val stretch = if (happy && motionEnabled) (sin(PI * reaction) * .06).toFloat() else 0f
             canvas.save()
+            val scale = width / 56f
             canvas.scale(scale, scale)
-            canvas.translate(4f, 5f - lift)
-            if (moving && motionEnabled) canvas.rotate(8f, 24f, 24f)
-            fun oval(x: Float, y: Float, w: Float, h: Float, color: Int) {
-                paint.color = color
-                canvas.drawOval(x - w / 2, y - h / 2, x + w / 2, y + h / 2, paint)
-            }
-            fun leaf(angle: Float, length: Float, color: Int) {
-                canvas.save()
-                canvas.translate(24f, 19f)
-                canvas.rotate(angle + sway)
-                paint.color = color
-                canvas.drawPath(Path().apply {
-                    moveTo(0f, 0f)
-                    quadTo(-9f, -length * .7f, 0f, -length)
-                    quadTo(9f, -length * .7f, 0f, 0f)
-                }, paint)
-                canvas.restore()
-            }
-            fun face(y: Float, spacing: Float = 6f) {
-                for (x in listOf(24f - spacing, 24f + spacing)) {
-                    oval(x, y, if (blink || happy) 3.4f else 2.5f,
-                        if (blink || happy) 1.1f else 3.3f, 0xff374638.toInt())
-                }
-                paint.color = 0xff374638.toInt()
-                paint.style = Paint.Style.STROKE
-                paint.strokeWidth = 1.3f
-                paint.strokeCap = Paint.Cap.ROUND
-                canvas.drawPath(Path().apply {
-                    moveTo(22f, y + 2)
-                    quadTo(24f, y + 5, 26f, y + 2)
-                }, paint)
-                paint.style = Paint.Style.FILL
-            }
-            fun finish() {
-                canvas.restore()
-                if (happy) postInvalidateDelayed(if (motionEnabled) 32 else 450)
-                else if (animate) postInvalidateDelayed(if (active) 32 else 250)
-            }
-            if (stage == 0) {
-                canvas.rotate(sway * 2, 24f, 26f)
-                oval(24f, 26f, 34f, 33f, 0xffa96943.toInt())
-                oval(24f, 24f, 31f, 28f, 0xffcb925c.toInt())
-                paint.color = 0xff845033.toInt()
-                paint.style = Paint.Style.STROKE
-                paint.strokeWidth = 1.8f
-                canvas.drawPath(Path().apply {
-                    moveTo(8f, 28f)
-                    quadTo(23f, 33f, 40f, 27f)
-                }, paint)
-                paint.style = Paint.Style.FILL
-                face(22f)
-                finish()
-                return
-            }
-            if (stage >= 3) {
-                val mature = stage == 4
-                if (mature) oval(24f, 42f, 37f, 7f, 0xffb38358.toInt())
-                else {
-                    oval(24f, 38f, 30f, 12f, 0xffae734c.toInt())
-                    oval(24f, 35f, 29f, 6f, 0xffc98e5c.toInt())
-                }
-                paint.color = 0xffa66e49.toInt()
-                canvas.drawPath(Path().apply {
-                    moveTo(if (mature) 17f else 20f, 40f)
-                    quadTo(23f, 27f, 20f, 15f)
-                    lineTo(15f, 10f)
-                    lineTo(19f, 8f)
-                    lineTo(25f, 18f)
-                    lineTo(32f, 10f)
-                    lineTo(35f, 14f)
-                    quadTo(25f, 23f, if (mature) 31f else 27f, 40f)
-                    close()
-                }, paint)
-                if (mature) {
-                    val bend = sway / 9
-                    oval(24f + bend, 12f, 28f, 18f, 0xff719954.toInt())
-                    oval(12f + bend, 19f, 21f, 15f, 0xff688e4b.toInt())
-                    oval(35f + bend, 17f, 22f, 16f, 0xff588447.toInt())
-                    oval(13f, 21f, 5f, 6f, 0xffd2945c.toInt())
-                    oval(35f, 21f, 5f, 6f, 0xffd2945c.toInt())
-                } else {
-                    leaf(-56f, 17f, 0xff719954.toInt())
-                    leaf(10f, 15f, 0xff82a65e.toInt())
-                    leaf(53f, 17f, 0xff588447.toInt())
-                }
-                face(if (mature) 33f else 29f, if (mature) 3.5f else 2.8f)
-                finish()
-                return
-            }
-            if (stage == 2) {
-                leaf(-56f, 18f, 0xff719954.toInt())
-                leaf(44f, 18f, 0xff588447.toInt())
-            } else {
-                canvas.save()
-                canvas.rotate(-14f + sway, 8f, 18f)
-                oval(24f, 12f, 35f, 19f, 0xffaf744a.toInt())
-                oval(24f, 10f, 31f, 14f, 0xffcf985f.toInt())
-                canvas.restore()
-            }
-            oval(24f, 27f, 30f, 25f, 0xffbfdda0.toInt())
-            paint.color = 0xffbd8153.toInt()
-            canvas.drawPath(Path().apply {
-                moveTo(5f, 29f)
-                quadTo(10f, 27f, 14f, 30f)
-                quadTo(24f, 34f, 35f, 30f)
-                quadTo(41f, 27f, 43f, 30f)
-                cubicTo(41f, 42f, 34f, 44f, 24f, 44f)
-                cubicTo(14f, 44f, 7f, 40f, 5f, 29f)
-                close()
-            }, paint)
-            if (stage == 2) {
-                paint.color = 0xffffeed0.toInt()
-                canvas.drawRoundRect(28f, 31f, 36f, 39f, 2f, 2f, paint)
-            }
-            face(25f)
-            finish()
+            canvas.translate(0f, -lift)
+            canvas.rotate(if (moving && motionEnabled) 8f else sway, 28f, 28f)
+            canvas.scale(1f + stretch, 1f + stretch, 28f, 28f)
+            sprite(stage)?.let { canvas.drawBitmap(it, null, spriteBounds, paint) }
+            canvas.restore()
+            if (happy && motionEnabled) postInvalidateDelayed(32)
+            else if (animate) postInvalidateDelayed(if (active) 32 else 250)
         }
     }
 }

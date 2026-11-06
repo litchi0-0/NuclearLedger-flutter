@@ -18,6 +18,8 @@ enum WalnutStage {
   final int threshold;
   final String label;
 
+  String get assetPath => 'assets/walnut/$name.png';
+
   static WalnutStage at(int count) =>
       values.lastWhere((stage) => count >= stage.threshold);
 
@@ -393,6 +395,7 @@ class _WalnutOverlayState extends State<WalnutOverlay>
                                 idle.isAnimating;
                             final phase = resting ? idle.value : 0.0;
                             final bob = math.sin(math.pi * phase) * 4;
+                            final sway = math.sin(2 * math.pi * phase);
                             return Transform.translate(
                               transformHitTests: false,
                               offset: Offset(
@@ -401,13 +404,17 @@ class _WalnutOverlayState extends State<WalnutOverlay>
                               ),
                               child: Transform.rotate(
                                 transformHitTests: false,
-                                angle: drag == null || reduced ? 0 : .14,
-                                child: WalnutArt(
-                                  stage: pet.stage,
-                                  happy: hop.isAnimating,
-                                  blink: phase > .40 && phase < .51,
-                                  sway: math.sin(2 * math.pi * phase) * .16,
-                                  flourish: !reduced && evolved ? jump : 0,
+                                angle: reduced
+                                    ? 0
+                                    : drag != null
+                                    ? .14
+                                    : sway * .07,
+                                child: Transform.scale(
+                                  transformHitTests: false,
+                                  scale: reduced
+                                      ? 1
+                                      : 1 + jump * (evolved ? .10 : .06),
+                                  child: WalnutArt(stage: pet.stage),
                                 ),
                               ),
                             );
@@ -426,221 +433,16 @@ class _WalnutOverlayState extends State<WalnutOverlay>
 }
 
 class WalnutArt extends StatelessWidget {
-  const WalnutArt({
-    super.key,
-    required this.stage,
-    this.happy = false,
-    this.flourish = 0,
-    this.blink = false,
-    this.sway = 0,
-  });
+  const WalnutArt({super.key, required this.stage});
 
   final WalnutStage stage;
-  final bool happy;
-  final double flourish;
-  final bool blink;
-  final double sway;
 
   @override
-  Widget build(BuildContext context) =>
-      CustomPaint(painter: _WalnutPainter(stage, happy, flourish, blink, sway));
-}
-
-class _WalnutPainter extends CustomPainter {
-  const _WalnutPainter(
-    this.stage,
-    this.happy,
-    this.flourish,
-    this.blink,
-    this.sway,
+  Widget build(BuildContext context) => Image.asset(
+    stage.assetPath,
+    fit: BoxFit.contain,
+    alignment: Alignment.bottomCenter,
+    filterQuality: FilterQuality.medium,
+    excludeFromSemantics: true,
   );
-  final WalnutStage stage;
-  final bool happy;
-  final double flourish;
-  final bool blink;
-  final double sway;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.save();
-    canvas.translate(size.width / 2, size.height / 2);
-    final scale = math.min(size.width, size.height) / 48;
-    canvas.scale(scale);
-    canvas.translate(-24, -24);
-    final fill = Paint()..isAntiAlias = true;
-    void oval(double x, double y, double w, double h, Color color) {
-      canvas.drawOval(
-        Rect.fromCenter(center: Offset(x, y), width: w, height: h),
-        fill..color = color,
-      );
-    }
-
-    void leaf(double x, double y, double angle, double length, Color color) {
-      canvas.save();
-      canvas.translate(x, y);
-      canvas.rotate(angle);
-      canvas.drawPath(
-        Path()
-          ..moveTo(0, 0)
-          ..quadraticBezierTo(-9, -length * .68, 0, -length)
-          ..quadraticBezierTo(9, -length * .72, 0, 0),
-        fill..color = color,
-      );
-      canvas.restore();
-    }
-
-    void face(double y, {double spacing = 6}) {
-      final ink = Paint()
-        ..color = const Color(0xff374638)
-        ..style = PaintingStyle.stroke
-        ..strokeCap = StrokeCap.round
-        ..strokeWidth = 1.3;
-      for (final x in [24 - spacing, 24 + spacing]) {
-        if (happy) {
-          canvas.drawPath(
-            Path()
-              ..moveTo(x - 2, y + 1)
-              ..quadraticBezierTo(x, y - 3, x + 2, y + 1),
-            ink,
-          );
-        } else if (blink) {
-          canvas.drawLine(Offset(x - 1.5, y), Offset(x + 1.5, y), ink);
-        } else {
-          oval(x, y, 2.5, 3.3, const Color(0xff374638));
-        }
-      }
-      canvas.drawPath(
-        Path()
-          ..moveTo(22, y + 2)
-          ..quadraticBezierTo(24, y + 5, 26, y + 2),
-        ink,
-      );
-    }
-
-    oval(24, 43, 30, 3, const Color(0x24894e35));
-    if (stage == WalnutStage.seed) {
-      canvas.translate(24, 26);
-      canvas.rotate(sway * 2);
-      canvas.translate(-24, -26);
-      oval(24, 26, 34, 33, const Color(0xffa96943));
-      oval(24, 24, 31, 28, const Color(0xffcb925c));
-      canvas.drawPath(
-        Path()
-          ..moveTo(8, 28)
-          ..quadraticBezierTo(23, 33, 40, 27),
-        Paint()
-          ..color = const Color(0xff845033)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.8,
-      );
-      face(22);
-      canvas.restore();
-      return;
-    }
-    if (stage == WalnutStage.sapling || stage == WalnutStage.tree) {
-      final mature = stage == WalnutStage.tree;
-      if (mature) {
-        oval(24, 42, 37, 7, const Color(0xffb38358));
-      } else {
-        oval(24, 38, 30, 12, const Color(0xffae734c));
-        oval(24, 35, 29, 6, const Color(0xffc98e5c));
-      }
-      canvas.drawPath(
-        Path()
-          ..moveTo(mature ? 17 : 20, 40)
-          ..quadraticBezierTo(23, 27, 20, 15)
-          ..lineTo(15, 10)
-          ..lineTo(19, 8)
-          ..lineTo(25, 18)
-          ..lineTo(32, 10)
-          ..lineTo(35, 14)
-          ..quadraticBezierTo(25, 23, mature ? 31 : 27, 40)
-          ..close(),
-        fill..color = const Color(0xffa66e49),
-      );
-      if (mature) {
-        oval(24 + sway * 5, 12, 28, 18, const Color(0xff719954));
-        oval(12 + sway * 5, 19, 21, 15, const Color(0xff688e4b));
-        oval(35 + sway * 5, 17, 22, 16, const Color(0xff588447));
-        oval(13, 21, 5, 6, const Color(0xffd2945c));
-        oval(35, 21, 5, 6, const Color(0xffd2945c));
-      } else {
-        leaf(20, 18, -.98 + sway, 17, const Color(0xff719954));
-        leaf(25, 14, .18 + sway, 13, const Color(0xff82a65e));
-        leaf(30, 20, .92 + sway, 17, const Color(0xff588447));
-      }
-      face(mature ? 33 : 29, spacing: mature ? 3.5 : 2.8);
-      canvas.restore();
-      return;
-    }
-
-    if (stage == WalnutStage.leaves) {
-      leaf(24, 19, -.98 - flourish * .16 + sway, 18, const Color(0xff719954));
-      leaf(24, 19, .76 + flourish * .16 + sway, 18, const Color(0xff588447));
-    } else {
-      canvas.save();
-      canvas.translate(8, 18);
-      canvas.rotate(-.24 + sway);
-      canvas.translate(-8, -18);
-      oval(24, 12, 35, 19, const Color(0xffaf744a));
-      oval(24, 10, 31, 14, const Color(0xffcf985f));
-      canvas.restore();
-    }
-
-    final head = Rect.fromLTWH(9, 15, 30, 25);
-    canvas.drawOval(
-      head,
-      fill
-        ..shader = const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xffd9edaf), Color(0xffa9cf91)],
-        ).createShader(head),
-    );
-    fill.shader = null;
-    final shell = Path()
-      ..moveTo(5, 29)
-      ..quadraticBezierTo(9, 26, 14, 30)
-      ..quadraticBezierTo(24, 34, 35, 30)
-      ..quadraticBezierTo(41, 27, 43, 30)
-      ..cubicTo(41, 41, 34, 44, 24, 44)
-      ..cubicTo(14, 44, 7, 40, 5, 29)
-      ..close();
-    canvas.drawPath(
-      shell,
-      fill
-        ..shader = const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xffd99e65), Color(0xffa56842)],
-        ).createShader(shell.getBounds()),
-    );
-    fill.shader = null;
-    canvas.drawPath(
-      Path()
-        ..moveTo(9, 35)
-        ..quadraticBezierTo(21, 41, 37, 35),
-      Paint()
-        ..color = const Color(0xff995b39)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1,
-    );
-    final ticket = RRect.fromRectAndRadius(
-      const Rect.fromLTWH(28, 31, 8, 8),
-      const Radius.circular(2),
-    );
-    if (stage == WalnutStage.leaves) {
-      canvas.drawRRect(ticket, fill..color = const Color(0xffffeed0));
-    }
-    face(25);
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(_WalnutPainter oldDelegate) =>
-      stage != oldDelegate.stage ||
-      happy != oldDelegate.happy ||
-      flourish != oldDelegate.flourish ||
-      blink != oldDelegate.blink ||
-      sway != oldDelegate.sway;
 }

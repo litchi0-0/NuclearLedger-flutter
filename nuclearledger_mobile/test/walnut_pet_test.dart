@@ -114,8 +114,6 @@ void main() {
     await tester.pump(const Duration(milliseconds: 450));
     expect(tester.getCenter(art).dy, lessThan(initial.dy));
     expect(tester.getRect(pet), petRect);
-    await tester.pump(const Duration(milliseconds: 180));
-    expect(tester.widget<WalnutArt>(art).blink, isTrue);
 
     await tester.tap(find.byTooltip('账本菜单'));
     await tester.pumpAndSettle();
