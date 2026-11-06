@@ -5,6 +5,7 @@ import 'package:nuclearledger_mobile/main.dart';
 import 'package:nuclearledger_mobile/backend.dart';
 import 'package:nuclearledger_mobile/ledger.dart';
 import 'package:nuclearledger_mobile/entry_editor.dart';
+import 'package:nuclearledger_mobile/walnut_pet.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
@@ -89,6 +90,34 @@ void main() {
     await tester.tap(find.text('显示核桃'));
     await tester.pumpAndSettle();
     expect(tester.getCenter(pet).dx, lessThan(60));
+    semantics.dispose();
+  });
+
+  testWidgets('浮层不挤动正文，待机动作不会挪动触控区域', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await tester.binding.setSurfaceSize(const Size(360, 680));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(const MainApp());
+    await tester.pumpAndSettle();
+    final body = find.byType(CustomScrollView);
+    final pet = find.bySemanticsLabel('核桃，记一笔');
+    final art = find.byType(WalnutArt);
+    final bodyRect = tester.getRect(body);
+    final petRect = tester.getRect(pet);
+    final initial = tester.getCenter(art);
+
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pump(const Duration(milliseconds: 450));
+    expect(tester.getCenter(art).dy, lessThan(initial.dy));
+    expect(tester.getRect(pet), petRect);
+    await tester.pump(const Duration(milliseconds: 180));
+    expect(tester.widget<WalnutArt>(art).blink, isTrue);
+
+    await tester.longPress(pet);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('隐藏宠物'));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(body), bodyRect);
     semantics.dispose();
   });
 

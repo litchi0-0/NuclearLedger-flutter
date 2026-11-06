@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -101,14 +102,20 @@ class WalnutOverlay extends StatefulWidget {
 }
 
 class _WalnutOverlayState extends State<WalnutOverlay>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   static const size = 48.0;
   static const inset = 4.0;
-  static const lane = size + inset;
   late final AnimationController hop = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 500),
   );
+  late final AnimationController idle = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1400),
+  );
+  late final motion = Listenable.merge([hop, idle]);
+  Timer? idleTimer;
+  bool reduced = false;
   late int lastCount = widget.progress.count;
   bool evolved = false;
   late bool wasReady = widget.progress.ready;
@@ -121,6 +128,34 @@ class _WalnutOverlayState extends State<WalnutOverlay>
     widget.progress.addListener(onProgress);
   }
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    reduced = MediaQuery.disableAnimationsOf(context);
+    syncIdle();
+  }
+
+  @override
+  void didUpdateWidget(WalnutOverlay oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    syncIdle();
+  }
+
+  void syncIdle() {
+    if (!widget.active ||
+        !widget.progress.ready ||
+        !widget.progress.visible ||
+        reduced) {
+      idleTimer?.cancel();
+      idleTimer = null;
+      if (idle.isAnimating) idle.reset();
+      return;
+    }
+    idleTimer ??= Timer.periodic(const Duration(seconds: 3), (_) {
+      if (!hop.isAnimating && drag == null) idle.forward(from: 0);
+    });
+  }
+
   void onProgress() {
     final count = widget.progress.count;
     if (!wasReady || count <= lastCount) {
@@ -130,12 +165,17 @@ class _WalnutOverlayState extends State<WalnutOverlay>
     }
     lastCount = count;
     evolved = widget.progress.evolved;
-    if (widget.progress.visible) hop.forward(from: 0);
+    if (widget.progress.visible) {
+      if (idle.isAnimating) idle.reset();
+      hop.forward(from: 0);
+    }
   }
 
   @override
   void dispose() {
     widget.progress.removeListener(onProgress);
+    idleTimer?.cancel();
+    idle.dispose();
     hop.dispose();
     super.dispose();
   }
@@ -143,108 +183,111 @@ class _WalnutOverlayState extends State<WalnutOverlay>
   @override
   Widget build(BuildContext context) {
     final pet = widget.progress;
-    final reduced = MediaQuery.disableAnimationsOf(context);
-    final reserve = pet.ready && pet.visible;
-    return SafeArea(
-      top: false,
-      bottom: false,
-      child: LayoutBuilder(
-        builder: (context, bounds) {
-          // Leave room for the existing extended FAB and for the hop.
-          final maxX = math.max(inset, bounds.maxWidth - size - inset);
-          final compact = bounds.maxWidth < 350;
-          final maxY = math.max(12.0, bounds.maxHeight - size - 76);
-          final top = compact ? maxY : 12.0;
-          final parked = Offset(
-            pet.left ? inset : maxX,
-            top + (maxY - top) * pet.height,
-          );
-          final point = drag ?? parked;
-          final canShow =
-              reserve &&
-              bounds.maxHeight >= (compact ? 220 : size + 88) &&
-              bounds.maxWidth >= size + 2 * inset;
-          return Stack(
-            fit: StackFit.expand,
-            children: [
-              Padding(
-                padding: EdgeInsets.only(
-                  left: canShow && !compact && pet.left ? lane : 0,
-                  right: canShow && !compact && !pet.left ? lane : 0,
-                  bottom: canShow && compact ? lane + 88 : 0,
-                ),
-                child: widget.child,
-              ),
-              if (canShow && widget.active)
-                AnimatedPositioned(
-                  duration: drag != null || reduced
-                      ? Duration.zero
-                      : const Duration(milliseconds: 180),
-                  curve: Curves.easeOutCubic,
-                  left: point.dx.clamp(inset, maxX),
-                  top: point.dy.clamp(top, maxY),
-                  width: size,
-                  height: size,
-                  child: Semantics(
-                    label: '核桃，记一笔',
-                    button: true,
-                    child: Material(
-                      type: MaterialType.transparency,
-                      child: InkWell(
-                        customBorder: const CircleBorder(),
-                        onTap: widget.onTap,
-                        onLongPress: widget.onMenu,
-                        child: GestureDetector(
-                          onPanStart: (_) => setState(() => drag = parked),
-                          onPanUpdate: (event) => setState(() {
-                            final next = drag! + event.delta;
-                            drag = Offset(
-                              next.dx.clamp(inset, maxX),
-                              next.dy.clamp(top, maxY),
-                            );
-                          }),
-                          onPanCancel: () => setState(() => drag = null),
-                          onPanEnd: (_) {
-                            final end = drag ?? parked;
-                            setState(() => drag = null);
-                            widget.onDock(
-                              end.dx + size / 2 < bounds.maxWidth / 2,
-                              maxY == top
-                                  ? pet.height
-                                  : (end.dy - top) / (maxY - top),
+    final padding = MediaQuery.paddingOf(context);
+    return LayoutBuilder(
+      builder: (context, bounds) {
+        final minX = padding.left + inset;
+        final maxX = math.max(
+          minX,
+          bounds.maxWidth - padding.right - size - inset,
+        );
+        const top = 12.0;
+        // The Scaffold already excludes the app bar and bottom navigation.
+        final maxY = math.max(top, bounds.maxHeight - size - 76);
+        final parked = Offset(
+          pet.left ? minX : maxX,
+          top + (maxY - top) * pet.height,
+        );
+        final point = drag ?? parked;
+        final canShow =
+            pet.ready &&
+            pet.visible &&
+            bounds.maxHeight >= size + 88 &&
+            bounds.maxWidth - padding.horizontal >= size + 2 * inset;
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            widget.child,
+            if (canShow && widget.active)
+              AnimatedPositioned(
+                duration: drag != null || reduced
+                    ? Duration.zero
+                    : const Duration(milliseconds: 180),
+                curve: Curves.easeOutCubic,
+                left: point.dx.clamp(minX, maxX),
+                top: point.dy.clamp(top, maxY),
+                width: size,
+                height: size,
+                child: Semantics(
+                  label: '核桃，记一笔',
+                  button: true,
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: InkWell(
+                      customBorder: const CircleBorder(),
+                      onTap: widget.onTap,
+                      onLongPress: widget.onMenu,
+                      child: GestureDetector(
+                        onPanStart: (_) => setState(() => drag = parked),
+                        onPanUpdate: (event) => setState(() {
+                          final next = drag! + event.delta;
+                          drag = Offset(
+                            next.dx.clamp(minX, maxX),
+                            next.dy.clamp(top, maxY),
+                          );
+                        }),
+                        onPanCancel: () => setState(() => drag = null),
+                        onPanEnd: (_) {
+                          final end = drag ?? parked;
+                          setState(() => drag = null);
+                          widget.onDock(
+                            end.dx < (minX + maxX) / 2,
+                            maxY == top
+                                ? pet.height
+                                : (end.dy - top) / (maxY - top),
+                          );
+                        },
+                        child: AnimatedBuilder(
+                          animation: motion,
+                          builder: (context, _) {
+                            final jump = hop.isAnimating
+                                ? math.sin(math.pi * hop.value)
+                                : 0.0;
+                            final resting =
+                                !reduced &&
+                                !hop.isAnimating &&
+                                drag == null &&
+                                idle.isAnimating;
+                            final phase = resting ? idle.value : 0.0;
+                            final bob = math.sin(math.pi * phase) * 4;
+                            return Transform.translate(
+                              transformHitTests: false,
+                              offset: Offset(
+                                0,
+                                reduced ? 0 : -jump * (evolved ? 10 : 5) - bob,
+                              ),
+                              child: Transform.rotate(
+                                transformHitTests: false,
+                                angle: drag == null || reduced ? 0 : .14,
+                                child: WalnutArt(
+                                  stage: pet.stage,
+                                  happy: hop.isAnimating,
+                                  blink: phase > .40 && phase < .51,
+                                  sway: math.sin(2 * math.pi * phase) * .16,
+                                  flourish: !reduced && evolved ? jump : 0,
+                                ),
+                              ),
                             );
                           },
-                          child: AnimatedBuilder(
-                            animation: hop,
-                            builder: (context, _) {
-                              final jump = hop.isAnimating
-                                  ? math.sin(math.pi * hop.value)
-                                  : 0.0;
-                              return Transform.translate(
-                                offset: Offset(
-                                  0,
-                                  reduced ? 0 : -jump * (evolved ? 10 : 5),
-                                ),
-                                child: Transform.rotate(
-                                  angle: drag == null || reduced ? 0 : .14,
-                                  child: WalnutArt(
-                                    stage: pet.stage,
-                                    happy: hop.isAnimating,
-                                    flourish: !reduced && evolved ? jump : 0,
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
                         ),
                       ),
                     ),
                   ),
                 ),
-            ],
-          );
-        },
-      ),
+              ),
+          ],
+        );
+      },
     );
   }
 }
@@ -255,22 +298,34 @@ class WalnutArt extends StatelessWidget {
     required this.stage,
     this.happy = false,
     this.flourish = 0,
+    this.blink = false,
+    this.sway = 0,
   });
 
   final WalnutStage stage;
   final bool happy;
   final double flourish;
+  final bool blink;
+  final double sway;
 
   @override
   Widget build(BuildContext context) =>
-      CustomPaint(painter: _WalnutPainter(stage, happy, flourish));
+      CustomPaint(painter: _WalnutPainter(stage, happy, flourish, blink, sway));
 }
 
 class _WalnutPainter extends CustomPainter {
-  const _WalnutPainter(this.stage, this.happy, this.flourish);
+  const _WalnutPainter(
+    this.stage,
+    this.happy,
+    this.flourish,
+    this.blink,
+    this.sway,
+  );
   final WalnutStage stage;
   final bool happy;
   final double flourish;
+  final bool blink;
+  final double sway;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -306,14 +361,14 @@ class _WalnutPainter extends CustomPainter {
     leaf(
       24,
       19,
-      (expanded ? -.98 : -.76) - flourish * .16,
+      (expanded ? -.98 : -.76) - flourish * .16 + sway,
       expanded ? 18 : 14,
       const Color(0xff719954),
     );
     leaf(
       24,
       19,
-      (expanded ? .76 : .46) + flourish * .16,
+      (expanded ? .76 : .46) + flourish * .16 + sway,
       expanded ? 18 : 15,
       const Color(0xff588447),
     );
@@ -389,6 +444,8 @@ class _WalnutPainter extends CustomPainter {
             ..quadraticBezierTo(x, 22, x + 2, 26),
           ink,
         );
+      } else if (blink) {
+        canvas.drawLine(Offset(x - 1.5, 25), Offset(x + 1.5, 25), ink);
       } else {
         oval(x, 25, 2.5, 3.3, const Color(0xff374638));
       }
@@ -406,5 +463,7 @@ class _WalnutPainter extends CustomPainter {
   bool shouldRepaint(_WalnutPainter oldDelegate) =>
       stage != oldDelegate.stage ||
       happy != oldDelegate.happy ||
-      flourish != oldDelegate.flourish;
+      flourish != oldDelegate.flourish ||
+      blink != oldDelegate.blink ||
+      sway != oldDelegate.sway;
 }
