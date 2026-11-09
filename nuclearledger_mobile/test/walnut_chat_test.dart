@@ -9,6 +9,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nuclearledger_mobile/walnut_chat.dart';
 
 void main() {
+  test('模型声称添加好了也不显示为已入账', () {
+    expect(walnutReplyForLedger('账单添加好了！', hasDraft: false), contains('没有生成'));
+    expect(walnutReplyForLedger('已帮你记下。', hasDraft: true), contains('草稿'));
+    expect(walnutReplyForLedger('你好呀！', hasDraft: false), '你好呀！');
+  });
+
   test('聊天回复可不带草稿，记账草稿保留精确金额和日期', () {
     expect(decodeWalnutDraft(null), isNull);
     final draft = decodeWalnutDraft({

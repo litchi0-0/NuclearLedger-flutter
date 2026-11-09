@@ -37,6 +37,18 @@ Entry? decodeWalnutDraft(Object? raw) {
   return Entry(date, type == 'income', category.trim(), cents, note.trim());
 }
 
+String walnutReplyForLedger(String reply, {required bool hasDraft}) {
+  if (hasDraft) return '我整理好了一笔草稿，请核对后保存。';
+  final claimsSaved = RegExp(
+    r'(?:已经|已|成功)(?:帮你|为你)?(?:添加|记下|记账|记录|保存|入账)'
+    r'|(?:添加|记账|记录|保存|入账)(?:完成|成功|好[了啦])',
+  );
+  if (claimsSaved.hasMatch(reply)) {
+    return '这条消息没有生成可保存的账单。请再发一次金额和用途，例如「午饭花了 18 元，帮我记一笔」。';
+  }
+  return reply;
+}
+
 class WalnutChat extends StatefulWidget {
   const WalnutChat({
     super.key,
@@ -202,11 +214,14 @@ class _WalnutChatState extends State<WalnutChat> {
           body['detail'] is String ? body['detail'] as String : '核桃暂时无法回复',
         );
       }
-      final reply = body['reply'] as String;
+      final modelReply = body['reply'] as String;
       if (report != null && body['analyzed'] != true) {
         throw const FormatException('AI 服务还不能分析消费');
       }
       final draft = report == null ? decodeWalnutDraft(body['draft']) : null;
+      final reply = report == null
+          ? walnutReplyForLedger(modelReply, hasDraft: draft != null)
+          : modelReply;
       if (!mounted) return;
       setState(
         () => turns.add((
@@ -370,6 +385,7 @@ class _WalnutChatState extends State<WalnutChat> {
                   Text(text),
                   if (draft != null) ...[
                     const Divider(),
+                    const Text('账单草稿 · 未保存'),
                     Text(
                       '${draft.income ? '收入' : '支出'} ${money(draft.cents)} · ${draft.category}',
                     ),
