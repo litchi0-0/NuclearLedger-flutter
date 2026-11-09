@@ -3,8 +3,8 @@ import 'ledger.dart';
 typedef SpendingPeriod = ({String label, DateTime start, DateTime end});
 
 bool wantsSpendingAnalysis(String text) =>
-    RegExp(r'消费|支出|花销|开销|花了多少|花钱').hasMatch(text) &&
-    RegExp(r'分析|占比|建议|花了多少|总结|复盘|花在哪|都花').hasMatch(text);
+    RegExp(r'消费|支出|花销|开销|花了多少|花钱|花的钱').hasMatch(text) &&
+    RegExp(r'分析|占比|建议|花了多少|总结|复盘|花在哪|都花|看看|看下').hasMatch(text);
 
 SpendingPeriod? spendingPeriod(String text, DateTime now) {
   final today = DateTime(now.year, now.month, now.day);
@@ -45,7 +45,13 @@ SpendingPeriod? spendingPeriod(String text, DateTime now) {
     end = DateTime(year + 1);
     label = '${start.year}年';
   } else {
-    return null;
+    // Do not silently replace a requested but unsupported time range.
+    if (RegExp(r'周|季度|半年|[前去明后下每]年|[前下每]个?月|最近|过去|\d+\s*天').hasMatch(text)) {
+      return null;
+    }
+    start = DateTime(now.year, now.month);
+    end = tomorrow;
+    label = '${now.year}年${now.month}月';
   }
   return (
     label: label,

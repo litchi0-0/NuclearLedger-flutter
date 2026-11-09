@@ -1,3 +1,10 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:nuclearledger_mobile/ledger.dart';
+import 'package:nuclearledger_mobile/walnut_pet.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nuclearledger_mobile/walnut_chat.dart';
 
@@ -28,5 +35,43 @@ void main() {
       () => decodeWalnutDraft({...invalid, 'date': '2026-02-28', 'cents': -1}),
       throwsFormatException,
     );
+  });
+
+  testWidgets('直接说分析支出，每次读最新账单并且只上传汇总', (tester) async {
+    var cents = 1800;
+    final sent = <Map<String, dynamic>>[];
+    final mock = MockClient((request) async {
+      sent.add(jsonDecode(request.body) as Map<String, dynamic>);
+      return http.Response.bytes(
+        utf8.encode(
+          jsonEncode({'analyzed': true, 'reply': '餐饮是主要支出', 'draft': null}),
+        ),
+        200,
+      );
+    });
+    await http.runWithClient(() async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: WalnutChat(
+            stage: WalnutStage.seed,
+            readEntries: () async => [
+              Entry(DateTime.now(), false, '餐饮', cents, '私人备注'),
+            ],
+          ),
+        ),
+      );
+      Future<void> ask() async {
+        await tester.enterText(find.byType(TextField), '分析支出');
+        await tester.tap(find.byTooltip('发送消息'));
+        await tester.pumpAndSettle();
+      }
+
+      await ask();
+      expect(find.text('餐饮是主要支出'), findsOneWidget);
+      cents = 3000;
+      await ask();
+      expect(sent.map((body) => body['analysis']['total_cents']), [1800, 3000]);
+      expect(jsonEncode(sent), isNot(contains('私人备注')));
+    }, () => mock);
   });
 }

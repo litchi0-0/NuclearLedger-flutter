@@ -289,7 +289,7 @@ class _LedgerHomeState extends State<LedgerHome> with WidgetsBindingObserver {
           builder: (_) => WalnutChat(
             stage: walnut.stage,
             backend: api.session == null ? null : api,
-            entries: List.unmodifiable(entries),
+            readEntries: readLocal,
           ),
         ),
       );

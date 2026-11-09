@@ -41,11 +41,11 @@ class WalnutChat extends StatefulWidget {
   const WalnutChat({
     super.key,
     required this.stage,
-    required this.entries,
+    required this.readEntries,
     this.backend,
   });
   final WalnutStage stage;
-  final List<Entry> entries;
+  final Future<List<Entry>> Function() readEntries;
   final LedgerBackend? backend;
 
   @override
@@ -138,32 +138,6 @@ class _WalnutChatState extends State<WalnutChat> {
     if (sending || loadingHistory || text.isEmpty) return;
     final analyze = wantsSpendingAnalysis(text);
     final period = analyze ? spendingPeriod(text, DateTime.now()) : null;
-    final report = period == null
-        ? null
-        : SpendingAnalysis(period, widget.entries);
-    if (analyze && (report == null || report.totalCents == 0)) {
-      final reply = report == null
-          ? '想看哪个时间段？试试说「分析今年消费」「分析上个月支出」或「分析2026年10月消费」。'
-          : '${report.label}在当前账本没有支出记录，暂时算不了占比。';
-      setState(() {
-        error = null;
-        turns.add((
-          message: (role: 'user', content: text),
-          draft: null,
-          summary: null,
-        ));
-        turns.add((
-          message: (role: 'assistant', content: reply),
-          draft: null,
-          summary: null,
-        ));
-        controller.clear();
-        sending = true;
-      });
-      await persist(text, reply, null);
-      if (mounted) setState(() => sending = false);
-      return;
-    }
     final history = turns
         .where((turn) => turn.summary == null)
         .toList()
@@ -182,6 +156,31 @@ class _WalnutChatState extends State<WalnutChat> {
       controller.clear();
     });
     try {
+      SpendingAnalysis? report;
+      if (period != null) {
+        final List<Entry> latest;
+        try {
+          latest = await widget.readEntries();
+        } catch (_) {
+          throw const FormatException('暂时无法读取本机账本，请重试');
+        }
+        if (!mounted) return;
+        report = SpendingAnalysis(period, latest);
+      }
+      if (analyze && (report == null || report.totalCents == 0)) {
+        final reply = report == null
+            ? '这个时间范围暂不支持。可以试试「分析上个月支出」或「分析2026年10月消费」。'
+            : '${report.label}在本机账本没有支出记录，暂时算不了占比。';
+        setState(
+          () => turns.add((
+            message: (role: 'assistant', content: reply),
+            draft: null,
+            summary: null,
+          )),
+        );
+        await persist(text, reply, null);
+        return;
+      }
       final response = await client
           .post(
             Uri.parse(endpoint),
