@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import 'account_session.dart';
 import 'ledger.dart';
 
 Uri configuredBackend() {
@@ -42,10 +43,12 @@ class LedgerBackend {
   final Uri base;
   final String appKey;
   final http.Client _client;
-  String? _token;
+  AccountSession? session;
+  String get sessionScope => '$base|$appKey';
+  String? get _token => session?.token;
 
   void close() {
-    _token = null;
+    session = null;
     _client.close();
   }
 
@@ -117,7 +120,7 @@ class LedgerBackend {
     final data = await _request('POST', 'auth/login', body: body, auth: false);
     final token = data is Map ? data['token'] : null;
     if (token is! String || token.isEmpty) throw const ApiError('登录响应缺少令牌');
-    _token = token;
+    session = (username: username, token: token);
   }
 
   Future<List<({int id, String question, String reply, String? summary})>>

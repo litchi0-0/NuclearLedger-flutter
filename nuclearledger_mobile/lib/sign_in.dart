@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import 'backend.dart';
 
 class SignIn extends StatefulWidget {
-  const SignIn({super.key});
+  const SignIn({super.key, this.createBackend = LedgerBackend.configured});
+
+  final LedgerBackend Function() createBackend;
 
   @override
   State<SignIn> createState() => _SignInState();
@@ -32,11 +34,11 @@ class _SignInState extends State<SignIn> {
     });
     LedgerBackend? api;
     try {
-      api = LedgerBackend.configured();
+      api = widget.createBackend();
       await api.login(username.text.trim(), password.text, register: register);
       if (!mounted) return;
       Navigator.pop(context, api);
-      api = null; // The ledger page now owns the connection.
+      api = null; // The account page now owns the connection.
     } on ApiError catch (e) {
       if (mounted) setState(() => error = e.message);
     } catch (_) {
@@ -49,7 +51,7 @@ class _SignInState extends State<SignIn> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(register ? '创建账户' : '登录服务器账本')),
+    appBar: AppBar(title: Text(register ? '创建账户' : '账号登录')),
     body: Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 460),
@@ -58,7 +60,7 @@ class _SignInState extends State<SignIn> {
           child: ListView(
             padding: const EdgeInsets.all(24),
             children: [
-              const Text('登录后可以在不同设备上查看同一个账本。'),
+              const Text('使用账号登录，即可选择把本机账单上传到服务器。'),
               const SizedBox(height: 18),
               TextFormField(
                 controller: username,
