@@ -37,9 +37,15 @@ class MainApp extends StatelessWidget {
 }
 
 class LedgerHome extends StatefulWidget {
-  const LedgerHome({super.key, this.backend, this.walnut});
+  const LedgerHome({
+    super.key,
+    this.backend,
+    this.walnut,
+    this.offerLocalUpload = false,
+  });
 
   final LedgerBackend? backend;
+  final bool offerLocalUpload;
   final WalnutProgress? walnut;
 
   @override
@@ -50,6 +56,7 @@ class _LedgerHomeState extends State<LedgerHome> with WidgetsBindingObserver {
   final prefs = SharedPreferencesAsync();
   late final walnut = widget.walnut ?? WalnutProgress(prefs);
   bool editorOpen = false;
+  bool offeredLocalUpload = false;
   static const systemOverlay = MethodChannel('nuclearledger/walnut_overlay');
   bool get supportsSystemOverlay =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
@@ -223,6 +230,10 @@ class _LedgerHomeState extends State<LedgerHome> with WidgetsBindingObserver {
         loading = false;
         loadFailed = false;
       });
+      if (backend != null && widget.offerLocalUpload && !offeredLocalUpload) {
+        offeredLocalUpload = true;
+        suggestLocalUpload();
+      }
     } catch (e) {
       if (!mounted || handleExpired(e)) return;
       setState(() {
@@ -254,9 +265,48 @@ class _LedgerHomeState extends State<LedgerHome> with WidgetsBindingObserver {
     }
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
-        builder: (_) => LedgerHome(backend: api, walnut: walnut),
+        builder: (_) =>
+            LedgerHome(backend: api, walnut: walnut, offerLocalUpload: true),
       ),
     );
+  }
+
+  Future<void> suggestLocalUpload() async {
+    final List<Entry> local;
+    try {
+      local = await readLocal();
+    } catch (_) {
+      notify('无法读取本地账单，可稍后从账本菜单重试');
+      return;
+    }
+    if (!mounted ||
+        local.isEmpty ||
+        busy ||
+        ModalRoute.of(context)?.isCurrent != true) {
+      return;
+    }
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('上传本地账单？'),
+        content: Text(
+          '这台设备有 ${local.length} 笔本地账单。选一个服务器账户后，会复制账单并跳过重复记录。本地账单会保留。',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: const Text('暂不上传'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: const Text('选择账户'),
+          ),
+        ],
+      ),
+    );
+    if (mounted && confirmed == true) {
+      await importFile(fromLocal: true, localSnapshot: local);
+    }
   }
 
   Future<LedgerAccount?> chooseAccount(LedgerBackend api, String title) async {
@@ -303,12 +353,16 @@ class _LedgerHomeState extends State<LedgerHome> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> importFile({bool fromLocal = false}) async {
+  Future<void> importFile({
+    bool fromLocal = false,
+    List<Entry>? localSnapshot,
+  }) async {
+    if (busy) return;
     setState(() => busy = true);
     try {
       final List<Entry> parsed;
       if (fromLocal) {
-        parsed = await readLocal();
+        parsed = localSnapshot ?? await readLocal();
         if (parsed.isEmpty) {
           notify('本地账本没有可导入的账单');
           return;
@@ -325,7 +379,7 @@ class _LedgerHomeState extends State<LedgerHome> with WidgetsBindingObserver {
       if (backend case final api?) {
         final account = await chooseAccount(
           api,
-          '选择账户 · 导入 ${parsed.length} 笔',
+          '选择账户 · ${fromLocal ? '上传' : '导入'} ${parsed.length} 笔',
         );
         if (account == null || !mounted) return;
         final result = await api.importEntries(
@@ -342,9 +396,12 @@ class _LedgerHomeState extends State<LedgerHome> with WidgetsBindingObserver {
         });
         if (result.error case final error?) {
           if (handleExpired(error)) return;
-          notify('已导入 ${result.saved} 笔，随后停止：${error.message}。可重新选择同一文件继续。');
+          final retry = fromLocal ? '可从账本菜单重新上传。' : '可重新选择同一文件继续。';
+          notify('已写入 ${result.saved} 笔，随后停止：${error.message}。$retry');
         } else {
-          notify('导入 ${result.saved} 笔，跳过 ${result.skipped} 笔重复账单');
+          notify(
+            '${fromLocal ? '上传' : '导入'} ${result.saved} 笔，跳过 ${result.skipped} 笔重复账单',
+          );
         }
       } else {
         final added = mergeImport(entries, parsed);
@@ -582,7 +639,7 @@ class _LedgerHomeState extends State<LedgerHome> with WidgetsBindingObserver {
                 if (backend != null) ...[
                   const PopupMenuItem(value: 'refresh', child: Text('刷新服务器账本')),
                   if (!loadFailed)
-                    const PopupMenuItem(value: 'local', child: Text('导入本地账本')),
+                    const PopupMenuItem(value: 'local', child: Text('上传本地账单')),
                   const PopupMenuItem(value: 'logout', child: Text('退出登录')),
                 ],
               ],
