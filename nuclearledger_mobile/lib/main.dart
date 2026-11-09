@@ -355,6 +355,27 @@ class _LedgerHomeState extends State<LedgerHome> with WidgetsBindingObserver {
     });
   }
 
+  Future<int> mergeServerBills(List<Entry> incoming) async {
+    if (busy || loading || editorOpen) {
+      throw const ApiError('本机账本正在处理其他操作，请稍后重试。');
+    }
+    setState(() => busy = true);
+    try {
+      final result = await localLedger.mergeEntries(incoming);
+      if (mounted) {
+        setState(() {
+          entries = sorted(result.entries);
+          if (result.added > 0 && entries.isNotEmpty) {
+            month = entries.first.date;
+          }
+        });
+      }
+      return result.added;
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
   void notify(String message) {
     if (mounted) {
       ScaffoldMessenger.of(context)
@@ -900,7 +921,11 @@ class _LedgerHomeState extends State<LedgerHome> with WidgetsBindingObserver {
                       ),
                     ),
             ),
-            ProfilePage(readLocal: readLocal, onRecurring: openRecurring),
+            ProfilePage(
+              readLocal: readLocal,
+              mergeServerBills: mergeServerBills,
+              onRecurring: openRecurring,
+            ),
           ],
         ),
       ),

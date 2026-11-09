@@ -11,12 +11,14 @@ class ProfilePage extends StatefulWidget {
     super.key,
     required this.readLocal,
     this.onRecurring,
+    this.mergeServerBills,
     this.sessionStore = const SecureAccountSessionStore(),
     this.createBackend = LedgerBackend.configured,
   });
 
   final Future<List<Entry>> Function() readLocal;
   final VoidCallback? onRecurring;
+  final Future<int> Function(List<Entry>)? mergeServerBills;
   final AccountSessionStore sessionStore;
   final LedgerBackend Function() createBackend;
 
@@ -108,6 +110,69 @@ class _ProfilePageState extends State<ProfilePage> {
     }
   }
 
+  Future<void> syncBills() async {
+    final current = api;
+    final merge = widget.mergeServerBills;
+    if (current == null || current.session == null || merge == null || busy) {
+      return;
+    }
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('从服务器同步账单？'),
+        content: const Text('将当前账号的账单合并到这台设备，重复记录会跳过。本机原有账单会保留。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: const Text('开始同步'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || confirmed != true || busy || api != current) return;
+    setState(() {
+      busy = true;
+      status = '正在读取服务器账单…';
+    });
+    try {
+      final rows = await current.entries();
+      if (!mounted) return;
+      final added = await merge(rows);
+      if (mounted) {
+        setState(() {
+          status = rows.isEmpty
+              ? '服务器没有可同步的账单。'
+              : '已同步 $added 笔到本机，跳过 ${rows.length - added} 笔重复账单。';
+        });
+      }
+    } on ApiError catch (error) {
+      if (error.expired) {
+        current.close();
+        if (mounted) {
+          setState(() {
+            api = null;
+            status = '登录已失效，请重新登录。本地账单仍可使用。';
+          });
+        }
+        try {
+          await widget.sessionStore.clear(current.sessionScope);
+        } catch (_) {
+          // A later sign-in can replace the rejected token.
+        }
+      } else if (mounted) {
+        setState(() => status = '同步未完成：${error.message}');
+      }
+    } catch (_) {
+      if (mounted) setState(() => status = '同步未完成，请稍后重试。');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
   Future<void> upload({bool afterLogin = false}) async {
     final current = api;
     if (current?.session == null || busy) return;
@@ -160,6 +225,7 @@ class _ProfilePageState extends State<ProfilePage> {
       final result = await current.importEntries(
         rows,
         account.id,
+        dedupeAcrossAccounts: true,
         onProgress: (saved, pending) {
           if (mounted) setState(() => status = '正在上传 $saved / $pending 笔');
         },
@@ -262,6 +328,12 @@ class _ProfilePageState extends State<ProfilePage> {
                 icon: const Icon(Icons.cloud_upload_outlined),
                 label: const Text('上传本地账单'),
               ),
+              if (widget.mergeServerBills != null)
+                OutlinedButton.icon(
+                  onPressed: busy ? null : syncBills,
+                  icon: const Icon(Icons.cloud_download_outlined),
+                  label: const Text('同步账单'),
+                ),
               TextButton(
                 onPressed: busy ? null : signOut,
                 child: const Text('退出登录'),

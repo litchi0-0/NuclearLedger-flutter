@@ -94,6 +94,18 @@ class LocalLedger {
     await _write((entries: entries, rules: snapshot.rules));
   });
 
+  Future<({List<Entry> entries, int added})> mergeEntries(
+    List<Entry> incoming,
+  ) => _mutate(() async {
+    final snapshot = await _read();
+    final added = mergeImport(snapshot.entries, incoming);
+    final entries = [...snapshot.entries, ...added];
+    if (added.isNotEmpty) {
+      await _write((entries: entries, rules: snapshot.rules));
+    }
+    return (entries: entries, added: added.length);
+  });
+
   Future<void> saveRule({
     required String? id,
     required String category,

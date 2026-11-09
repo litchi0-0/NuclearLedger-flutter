@@ -220,6 +220,7 @@ class LedgerBackend {
   Future<ImportResult> importEntries(
     List<Entry> incoming,
     int accountId, {
+    bool dedupeAcrossAccounts = false,
     void Function(int saved, int pending)? onProgress,
   }) async {
     for (final entry in incoming) {
@@ -227,7 +228,9 @@ class LedgerBackend {
     }
     final current = await entries();
     final added = mergeImport(
-      current.where((e) => e.accountId == accountId),
+      dedupeAcrossAccounts
+          ? current
+          : current.where((e) => e.accountId == accountId),
       incoming,
     );
     final skipped = incoming.length - added.length;

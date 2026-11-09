@@ -8,6 +8,7 @@ import 'package:nuclearledger_mobile/account_session.dart';
 import 'package:nuclearledger_mobile/backend.dart';
 import 'package:nuclearledger_mobile/ledger.dart';
 import 'package:nuclearledger_mobile/profile_page.dart';
+import 'package:nuclearledger_mobile/recurring_ledger.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
@@ -80,6 +81,45 @@ void main() {
     expect(sessions.saved, isNull);
     expect(find.text('登录或注册'), findsOneWidget);
   });
+
+  testWidgets('同步合并到本机，保留原账单并跳过重复笔数', (tester) async {
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.withData({});
+    final ledger = LocalLedger(SharedPreferencesAsync());
+    final same = Entry(DateTime(2026, 11, 1), false, '餐饮', 1800, '');
+    final localOnly = Entry(DateTime(2026, 11, 2), false, '交通', 300, '');
+    final remoteOnly = Entry(DateTime(2026, 11, 3), true, '工资', 10000, '');
+    await ledger.writeEntries([same, localOnly]);
+    final sessions = _SessionStore()
+      ..saved = (username: 'demo', token: 'test-session');
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ProfilePage(
+            sessionStore: sessions,
+            createBackend: () => _SyncBackend([same, same, remoteOnly]),
+            readLocal: () async => (await ledger.read()).entries,
+            mergeServerBills: (rows) async =>
+                (await ledger.mergeEntries(rows)).added,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    Future<void> sync() async {
+      await tester.tap(find.text('同步账单'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('开始同步'));
+      await tester.pumpAndSettle();
+    }
+
+    await sync();
+    expect(find.text('已同步 2 笔到本机，跳过 1 笔重复账单。'), findsOneWidget);
+    await sync();
+    expect(find.text('已同步 0 笔到本机，跳过 3 笔重复账单。'), findsOneWidget);
+    final rows = (await ledger.read()).entries;
+    expect(rows.map((e) => e.cents), [1800, 300, 1800, 10000]);
+  });
 }
 
 class _SessionStore implements AccountSessionStore {
@@ -122,6 +162,7 @@ class _UploadBackend extends LedgerBackend {
   Future<ImportResult> importEntries(
     List<Entry> incoming,
     int accountId, {
+    bool dedupeAcrossAccounts = false,
     void Function(int saved, int pending)? onProgress,
   }) async {
     uploads.add((accountId, incoming));
@@ -133,4 +174,12 @@ class _UploadBackend extends LedgerBackend {
       error: null,
     );
   }
+}
+
+class _SyncBackend extends LedgerBackend {
+  _SyncBackend(this.rows) : super(Uri.parse('http://localhost'), 'test');
+  final List<Entry> rows;
+
+  @override
+  Future<List<Entry>> entries() async => rows;
 }
