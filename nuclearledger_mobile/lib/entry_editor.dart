@@ -14,8 +14,11 @@ class EntryEditor extends StatefulWidget {
     super.key,
     required this.entry,
     required this.knownCategories,
+    this.draft,
   });
   final Entry? entry;
+  final Entry? draft;
+  Entry? get initial => entry ?? draft;
   final List<Entry> knownCategories;
 
   @override
@@ -25,12 +28,15 @@ class EntryEditor extends StatefulWidget {
 class _EntryEditorState extends State<EntryEditor> {
   final form = GlobalKey<FormState>();
   late final amount = TextEditingController(
-    text: widget.entry == null ? '' : money(widget.entry!.cents).substring(1),
+    text: widget.initial == null
+        ? ''
+        : money(widget.initial!.cents).substring(1),
   );
-  late final category = TextEditingController(text: widget.entry?.category);
-  late final note = TextEditingController(text: widget.entry?.note);
-  late bool income = widget.entry?.income ?? false;
-  late DateTime date = widget.entry?.date ?? DateUtils.dateOnly(DateTime.now());
+  late final category = TextEditingController(text: widget.initial?.category);
+  late final note = TextEditingController(text: widget.initial?.note);
+  late bool income = widget.initial?.income ?? false;
+  late DateTime date =
+      widget.initial?.date ?? DateUtils.dateOnly(DateTime.now());
 
   @override
   void dispose() {
@@ -261,7 +267,7 @@ class _EntryEditorState extends State<EntryEditor> {
                 ],
                 TextFormField(
                   controller: amount,
-                  autofocus: creating,
+                  autofocus: creating && widget.draft == null,
                   textInputAction: TextInputAction.done,
                   style: const TextStyle(
                     fontSize: 26,
@@ -348,7 +354,7 @@ class _EntryEditorState extends State<EntryEditor> {
                       color: Theme.of(context).colorScheme.error,
                     ),
                   ),
-                if (!creating) ...[
+                if (!creating || widget.draft != null) ...[
                   const SizedBox(height: 16),
                   OutlinedButton.icon(
                     onPressed: pickDate,

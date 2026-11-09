@@ -16,6 +16,7 @@ import 'sign_in.dart';
 import 'stats.dart';
 import 'walnut_pet.dart';
 import 'walnut_home_banner.dart';
+import 'walnut_chat.dart';
 import 'walnut_orchard_page.dart';
 
 void main() => runApp(const MainApp());
@@ -367,7 +368,16 @@ class _LedgerHomeState extends State<LedgerHome> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> edit([Entry? entry]) async {
+  Future<void> openWalnutChat() async {
+    final draft = await Navigator.of(context).push<Entry>(
+      MaterialPageRoute(builder: (_) => WalnutChat(stage: walnut.stage)),
+    );
+    if (mounted && draft != null) await editDraft(draft: draft);
+  }
+
+  Future<void> edit([Entry? entry]) => editDraft(entry: entry);
+
+  Future<void> editDraft({Entry? entry, Entry? draft}) async {
     if (busy || loading || loadFailed || editorOpen) return;
     editorOpen = true;
     ScaffoldMessenger.of(context).removeCurrentSnackBar();
@@ -375,7 +385,8 @@ class _LedgerHomeState extends State<LedgerHome> with WidgetsBindingObserver {
     try {
       response = await Navigator.of(context).push<EditResult>(
         MaterialPageRoute(
-          builder: (_) => EntryEditor(entry: entry, knownCategories: entries),
+          builder: (_) =>
+              EntryEditor(entry: entry, draft: draft, knownCategories: entries),
         ),
       );
     } finally {
@@ -630,6 +641,7 @@ class _LedgerHomeState extends State<LedgerHome> with WidgetsBindingObserver {
                                   WalnutHomeBanner(
                                     pet: walnut,
                                     onOpenOrchard: openWalnutOrchard,
+                                    onOpenChat: enabled ? openWalnutChat : null,
                                   ),
                                   const SizedBox(height: 8),
                                 ],
