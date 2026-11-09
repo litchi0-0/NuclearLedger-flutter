@@ -37,6 +37,18 @@ Entry? decodeWalnutDraft(Object? raw) {
   return Entry(date, type == 'income', category.trim(), cents, note.trim());
 }
 
+List<Entry> decodeWalnutDrafts(Map<String, dynamic> body) {
+  final batch = body['drafts'];
+  if (batch is List && batch.isNotEmpty && batch.length <= 5) {
+    return [
+      for (final row in batch)
+        decodeWalnutDraft(row) ?? (throw const FormatException('账单草稿格式不正确')),
+    ];
+  }
+  final single = decodeWalnutDraft(body['draft']);
+  return [?single];
+}
+
 String walnutReplyForLedger(String reply, {required bool hasDraft}) {
   if (hasDraft) return '我整理好了一笔草稿，请核对后保存。';
   final claimsSaved = RegExp(
@@ -55,10 +67,12 @@ class WalnutChat extends StatefulWidget {
     required this.stage,
     required this.readEntries,
     this.backend,
+    this.onReviewDraft,
   });
   final WalnutStage stage;
   final Future<List<Entry>> Function() readEntries;
   final LedgerBackend? backend;
+  final Future<bool> Function(Entry)? onReviewDraft;
 
   @override
   State<WalnutChat> createState() => _WalnutChatState();
@@ -71,8 +85,23 @@ class _WalnutChatState extends State<WalnutChat> {
   );
   final controller = TextEditingController();
   final client = http.Client();
-  final turns = <({WalnutTurn message, Entry? draft, String? summary})>[];
+  final turns = <({WalnutTurn message, List<Entry> drafts, String? summary})>[];
   bool sending = false;
+  bool reviewing = false;
+  final savedDrafts = <Entry>{};
+
+  Future<void> review(Entry draft) async {
+    final callback = widget.onReviewDraft;
+    if (callback == null || reviewing || savedDrafts.contains(draft)) return;
+    setState(() => reviewing = true);
+    try {
+      final saved = await callback(draft);
+      if (mounted && saved) setState(() => savedDrafts.add(draft));
+    } finally {
+      if (mounted) setState(() => reviewing = false);
+    }
+  }
+
   String? error;
   String? historyError;
   bool loadingHistory = false;
@@ -100,12 +129,12 @@ class _WalnutChatState extends State<WalnutChat> {
           for (final row in page.reversed) ...[
             (
               message: (role: 'user', content: row.question),
-              draft: null,
+              drafts: const [],
               summary: null,
             ),
             (
               message: (role: 'assistant', content: row.reply),
-              draft: null,
+              drafts: const [],
               summary: row.summary,
             ),
           ],
@@ -162,7 +191,7 @@ class _WalnutChatState extends State<WalnutChat> {
       error = null;
       turns.add((
         message: (role: 'user', content: text),
-        draft: null,
+        drafts: const [],
         summary: null,
       ));
       controller.clear();
@@ -186,7 +215,7 @@ class _WalnutChatState extends State<WalnutChat> {
         setState(
           () => turns.add((
             message: (role: 'assistant', content: reply),
-            draft: null,
+            drafts: const [],
             summary: null,
           )),
         );
@@ -199,6 +228,7 @@ class _WalnutChatState extends State<WalnutChat> {
             headers: {'Content-Type': 'application/json; charset=utf-8'},
             body: jsonEncode({
               'message': text,
+              'multiple_drafts': true,
               if (report != null) 'analysis': report.toJson(),
               'history': [
                 for (final turn in report == null ? history : <Never>[])
@@ -218,23 +248,29 @@ class _WalnutChatState extends State<WalnutChat> {
       if (report != null && body['analyzed'] != true) {
         throw const FormatException('AI 服务还不能分析消费');
       }
-      final draft = report == null ? decodeWalnutDraft(body['draft']) : null;
-      final reply = report == null
-          ? walnutReplyForLedger(modelReply, hasDraft: draft != null)
+      final drafts = report == null ? decodeWalnutDrafts(body) : <Entry>[];
+      final reply = drafts.length > 1
+          ? '整理了 ${drafts.length} 笔账单草稿，请逐笔核对后保存。'
+          : report == null
+          ? walnutReplyForLedger(modelReply, hasDraft: drafts.isNotEmpty)
           : modelReply;
       if (!mounted) return;
       setState(
         () => turns.add((
           message: (role: 'assistant', content: reply),
-          draft: draft,
+          drafts: drafts,
           summary: report?.display,
         )),
       );
       final archivedSummary =
           report?.display ??
-          (draft == null
+          (drafts.isEmpty
               ? null
-              : '当时识别的草稿：${draft.income ? '收入' : '支出'} ${money(draft.cents)} · ${draft.category} · ${dayLabel(draft.date)}');
+              : [
+                  '当时识别的草稿：',
+                  for (final draft in drafts)
+                    '${draft.income ? '收入' : '支出'} ${money(draft.cents)} · ${draft.category} · ${dayLabel(draft.date)}',
+                ].join('\n'));
       await persist(text, reply, archivedSummary);
     } catch (e) {
       if (!mounted) return;
@@ -252,7 +288,7 @@ class _WalnutChatState extends State<WalnutChat> {
 
   @override
   Widget build(BuildContext context) => PopScope(
-    canPop: !sending,
+    canPop: !sending && !reviewing,
     child: Scaffold(
       appBar: AppBar(title: const Text('和核桃聊天')),
       body: SafeArea(
@@ -278,7 +314,7 @@ class _WalnutChatState extends State<WalnutChat> {
                         _bubble(
                           turn.message.content,
                           user: turn.message.role == 'user',
-                          draft: turn.draft,
+                          drafts: turn.drafts,
                           summary: turn.summary,
                         ),
                       if (loadingHistory)
@@ -354,7 +390,7 @@ class _WalnutChatState extends State<WalnutChat> {
   Widget _bubble(
     String text, {
     bool user = false,
-    Entry? draft,
+    List<Entry> drafts = const [],
     String? summary,
   }) => Align(
     alignment: user ? Alignment.centerRight : Alignment.centerLeft,
@@ -383,20 +419,22 @@ class _WalnutChatState extends State<WalnutChat> {
                 children: [
                   if (summary != null) ...[Text(summary), const Divider()],
                   Text(text),
-                  if (draft != null) ...[
+                  for (final draft in drafts) ...[
                     const Divider(),
-                    const Text('账单草稿 · 未保存'),
+                    Text(savedDrafts.contains(draft) ? '已保存到账本' : '账单草稿 · 未保存'),
                     Text(
                       '${draft.income ? '收入' : '支出'} ${money(draft.cents)} · ${draft.category}',
                     ),
                     Text(dayLabel(draft.date)),
                     if (draft.note.isNotEmpty) Text(draft.note),
-                    TextButton(
-                      onPressed: sending
-                          ? null
-                          : () => Navigator.pop(context, draft),
-                      child: const Text('核对账单'),
-                    ),
+                    if (!savedDrafts.contains(draft))
+                      TextButton(
+                        onPressed:
+                            sending || reviewing || savedDrafts.contains(draft)
+                            ? null
+                            : () => review(draft),
+                        child: const Text('核对账单'),
+                      ),
                   ],
                 ],
               ),

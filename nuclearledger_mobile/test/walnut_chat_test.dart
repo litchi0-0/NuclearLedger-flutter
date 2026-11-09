@@ -80,4 +80,61 @@ void main() {
       expect(jsonEncode(sent), isNot(contains('私人备注')));
     }, () => mock);
   });
+
+  testWidgets('两笔草稿可以分别核对，第一笔保存后第二笔仍可操作', (tester) async {
+    final reviewed = <int>[];
+    final client = MockClient((request) async {
+      expect(jsonDecode(request.body)['multiple_drafts'], isTrue);
+      return http.Response.bytes(
+        utf8.encode(
+          jsonEncode({
+            'reply': '两笔草稿',
+            'drafts': [
+              {
+                'type': 'expense',
+                'cents': 1600,
+                'category': '餐饮',
+                'date': '2026-11-09',
+              },
+              {
+                'type': 'expense',
+                'cents': 300,
+                'category': '交通',
+                'date': '2026-11-09',
+              },
+            ],
+          }),
+        ),
+        200,
+      );
+    });
+    await http.runWithClient(() async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: WalnutChat(
+            stage: WalnutStage.seed,
+            readEntries: () async => [],
+            onReviewDraft: (entry) async {
+              reviewed.add(entry.cents);
+              return true;
+            },
+          ),
+        ),
+      );
+      await tester.enterText(find.byType(TextField), '重庆小面用了16，电瓶车租花了3块');
+      await tester.tap(find.byTooltip('发送消息'));
+      await tester.pumpAndSettle();
+      final review = find.text('核对账单');
+      expect(review, findsNWidgets(2));
+      await tester.ensureVisible(review.first);
+      await tester.tap(review.first);
+      await tester.pumpAndSettle();
+      expect(find.text('已保存到账本'), findsOneWidget);
+      await tester.ensureVisible(review);
+      await tester.tap(review);
+      await tester.pumpAndSettle();
+      expect(reviewed, [1600, 300]);
+      expect(review, findsNothing);
+    }, () => client);
+  });
 }

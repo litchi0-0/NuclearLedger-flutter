@@ -284,16 +284,16 @@ class _LedgerHomeState extends State<LedgerHome> with WidgetsBindingObserver {
         api.sessionScope,
       );
       if (!mounted) return;
-      final draft = await Navigator.of(context).push<Entry>(
+      await Navigator.of(context).push<void>(
         MaterialPageRoute(
           builder: (_) => WalnutChat(
             stage: walnut.stage,
             backend: api.session == null ? null : api,
             readEntries: readLocal,
+            onReviewDraft: (draft) => editDraft(draft: draft),
           ),
         ),
       );
-      if (mounted && draft != null) await editDraft(draft: draft);
     } catch (_) {
       if (mounted) notify('无法读取账号，请在「我的」中重新登录');
     } finally {
@@ -302,10 +302,12 @@ class _LedgerHomeState extends State<LedgerHome> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> edit([Entry? entry]) => editDraft(entry: entry);
+  Future<void> edit([Entry? entry]) async {
+    await editDraft(entry: entry);
+  }
 
-  Future<void> editDraft({Entry? entry, Entry? draft}) async {
-    if (busy || loading || loadFailed || editorOpen) return;
+  Future<bool> editDraft({Entry? entry, Entry? draft}) async {
+    if (busy || loading || loadFailed || editorOpen) return false;
     editorOpen = true;
     ScaffoldMessenger.of(context).removeCurrentSnackBar();
     final EditResult? response;
@@ -320,7 +322,7 @@ class _LedgerHomeState extends State<LedgerHome> with WidgetsBindingObserver {
       editorOpen = false;
     }
     final result = response;
-    if (!mounted || result == null) return;
+    if (!mounted || result == null) return false;
     setState(() => busy = true);
     try {
       final next = [...entries];
@@ -332,12 +334,14 @@ class _LedgerHomeState extends State<LedgerHome> with WidgetsBindingObserver {
           await walnut.record();
         } catch (_) {
           notify('账单已保存，但核桃成长进度暂未保存到本机');
-          return;
+          return true;
         }
       }
       notify(result.entry == null ? '已删除账单' : '已保存账单');
+      return true;
     } catch (_) {
       notify('操作未完成，请刷新账本后重试');
+      return false;
     } finally {
       if (mounted) setState(() => busy = false);
     }
