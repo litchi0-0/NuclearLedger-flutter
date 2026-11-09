@@ -19,6 +19,7 @@ import 'walnut_pet.dart';
 import 'walnut_home_banner.dart';
 import 'walnut_chat.dart';
 import 'walnut_orchard_page.dart';
+import 'walnut_live_activity.dart';
 
 void main() => runApp(const MainApp());
 
@@ -56,6 +57,11 @@ class _LedgerHomeState extends State<LedgerHome> with WidgetsBindingObserver {
   (int, bool)? syncedSystemPet;
   int lastQuickEntry = 0;
   bool readingSystemPet = false;
+  final liveActivity = WalnutLiveActivity();
+  bool get supportsLiveActivity =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+  bool readingLiveEntry = false;
+  bool changingLiveActivity = false;
   late final localLedger = LocalLedger(prefs);
   List<Entry> entries = [];
   DateTime month = DateTime.now();
@@ -73,6 +79,11 @@ class _LedgerHomeState extends State<LedgerHome> with WidgetsBindingObserver {
     lastQuickEntry = walnut.quickEntryRequests;
     walnut.addListener(updateWalnut);
     WidgetsBinding.instance.addObserver(this);
+    if (supportsLiveActivity) {
+      WalnutLiveActivity.channel.setMethodCallHandler((call) async {
+        if (call.method == 'quickEntry') await readLiveQuickEntry();
+      });
+    }
     updateWalnutSettings(() async {
       if (supportsSystemOverlay) await readSystemPet();
       if (mounted) await walnut.load();
@@ -82,6 +93,7 @@ class _LedgerHomeState extends State<LedgerHome> with WidgetsBindingObserver {
 
   void updateWalnut() {
     setState(() {});
+    if (supportsLiveActivity && walnut.ready) syncLiveActivity();
     if (lastQuickEntry != walnut.quickEntryRequests) {
       lastQuickEntry = walnut.quickEntryRequests;
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -104,6 +116,102 @@ class _LedgerHomeState extends State<LedgerHome> with WidgetsBindingObserver {
   Future<void> resumeLedger() async {
     if (!busy && !loading && !editorOpen) await load(keepMonth: true);
     if (mounted && supportsSystemOverlay) await readSystemPet();
+    if (mounted && supportsLiveActivity) {
+      await syncLiveActivity();
+      await readLiveQuickEntry();
+    }
+  }
+
+  Future<void> syncLiveActivity() async {
+    if (!walnut.ready) return;
+    try {
+      await liveActivity.sync(
+        active: walnut.orchard.active,
+        stage: walnut.stage,
+        growth: walnut.growth,
+        count: walnut.count,
+      );
+    } on PlatformException {
+      if (mounted) notify('核桃实时活动暂未更新，回到 App 后会重试');
+    } on MissingPluginException {
+      return;
+    }
+  }
+
+  Future<void> readLiveQuickEntry() async {
+    if (!mounted || loading || busy || loadFailed || readingLiveEntry) return;
+    readingLiveEntry = true;
+    try {
+      if (!await liveActivity.takeQuickEntry() || !mounted || editorOpen) {
+        return;
+      }
+      Navigator.of(context).popUntil((route) => route.isFirst);
+      await edit();
+    } on PlatformException {
+      if (mounted) notify('快捷记账暂不可用，请点击「记一笔」');
+    } on MissingPluginException {
+      return;
+    } finally {
+      readingLiveEntry = false;
+    }
+  }
+
+  Future<void> showLiveActivitySettings() async {
+    if (changingLiveActivity) return;
+    changingLiveActivity = true;
+    try {
+      final status = await liveActivity.status();
+      if (!mounted) return;
+      if (!status.supported) {
+        notify('核桃实时活动需要 iOS 16.2 或更新版本');
+        return;
+      }
+      if (!status.enabled && !status.active) {
+        notify('请在系统设置的核记账页面中允许「实时活动」');
+        return;
+      }
+      if (!status.active && !walnut.orchard.active) {
+        notify('请先到核桃果园领取一只核桃');
+        return;
+      }
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          title: const Text('灵动岛与锁屏核桃'),
+          content: Text(
+            status.active ? '本次记账活动正在进行。结束后会从灵动岛和锁屏移除核桃。' : '开始本次记账活动，在灵动岛与锁屏显示核桃、成长和本次记账笔数。点击可进入记账。\n\n单次最长 8 小时；没有灵动岛的设备在锁屏显示。结束后不会自动重开。',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog, false),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialog, true),
+              child: Text(status.active ? '结束活动' : '开始记账活动'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || confirmed != true) return;
+      if (status.active) {
+        await liveActivity.end();
+        notify('已结束核桃实时活动');
+      } else if (walnut.orchard.active) {
+        await liveActivity.start(
+          stage: walnut.stage,
+          growth: walnut.growth,
+          count: walnut.count,
+        );
+        notify('核桃实时活动已开启');
+      }
+    } on PlatformException catch (error) {
+      notify(error.code == 'disabled' ? '请在系统设置中允许实时活动' : '无法开启或结束实时活动，请稍后重试');
+    } on MissingPluginException {
+      notify('当前安装包未包含实时活动，请重新安装新版 iOS App');
+    } finally {
+      changingLiveActivity = false;
+    }
   }
 
   Future<void> readSystemPet() async {
@@ -194,6 +302,9 @@ class _LedgerHomeState extends State<LedgerHome> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    if (supportsLiveActivity) {
+      WalnutLiveActivity.channel.setMethodCallHandler(null);
+    }
     WidgetsBinding.instance.removeObserver(this);
     walnut.removeListener(updateWalnut);
     walnut.dispose();
@@ -221,6 +332,7 @@ class _LedgerHomeState extends State<LedgerHome> with WidgetsBindingObserver {
         loading = false;
         loadFailed = false;
       });
+      if (supportsLiveActivity) await readLiveQuickEntry();
     } catch (_) {
       if (!mounted) return;
       setState(() {
@@ -272,7 +384,10 @@ class _LedgerHomeState extends State<LedgerHome> with WidgetsBindingObserver {
     } catch (_) {
       notify('导入未完成，请核对账本后重试');
     } finally {
-      if (mounted) setState(() => busy = false);
+      if (mounted) {
+        setState(() => busy = false);
+        if (supportsLiveActivity) await readLiveQuickEntry();
+      }
     }
   }
 
@@ -344,7 +459,10 @@ class _LedgerHomeState extends State<LedgerHome> with WidgetsBindingObserver {
       notify('操作未完成，请刷新账本后重试');
       return false;
     } finally {
-      if (mounted) setState(() => busy = false);
+      if (mounted) {
+        setState(() => busy = false);
+        if (supportsLiveActivity) await readLiveQuickEntry();
+      }
     }
   }
 
@@ -458,6 +576,7 @@ class _LedgerHomeState extends State<LedgerHome> with WidgetsBindingObserver {
                 if (value == 'growth') showWalnutGrowth();
                 if (value == 'orchard') openWalnutOrchard();
                 if (value == 'system-pet') showSystemPetSettings();
+                if (value == 'live-pet') showLiveActivitySettings();
                 if (value == 'pet') {
                   updateWalnutSettings(
                     () => walnut.setVisible(!walnut.visible),
@@ -465,6 +584,11 @@ class _LedgerHomeState extends State<LedgerHome> with WidgetsBindingObserver {
                 }
               },
               itemBuilder: (_) => [
+                if (supportsLiveActivity)
+                  const PopupMenuItem(
+                    value: 'live-pet',
+                    child: Text('灵动岛与锁屏核桃'),
+                  ),
                 if (supportsSystemOverlay)
                   const PopupMenuItem(
                     value: 'system-pet',
@@ -511,6 +635,7 @@ class _LedgerHomeState extends State<LedgerHome> with WidgetsBindingObserver {
         ),
         floatingActionButton: !profile && !stats && enabled
             ? FloatingActionButton.extended(
+                heroTag: null,
                 onPressed: edit,
                 icon: const Icon(Icons.add),
                 label: const Text('记一笔'),
