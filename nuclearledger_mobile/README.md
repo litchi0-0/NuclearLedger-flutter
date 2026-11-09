@@ -28,7 +28,7 @@ flutter run -d chrome
 flutter run -d macos
 ```
 
-服务器模式需启动 NuclearLedger 后端。本机后端目录为 `/Users/zigguo/zigguo/server`，按该项目文档启动 MySQL 和 Spring Boot。默认地址是 `http://localhost:8080/api`，Android 模拟器使用 `http://10.0.2.2:8080/api`。真机或其他部署可指定地址：
+服务器账本默认连接 `https://www.cshyt.com/api`，注册和登录无需启动本地后端。若要联调本机的 NuclearLedger 后端（`/Users/zigguo/zigguo/server`），先启动 MySQL 和 Spring Boot，再显式传入 `LEDGER_API_URL`：macOS、浏览器、iOS 模拟器用 `http://localhost:8080/api`，Android 模拟器用 `http://10.0.2.2:8080/api`。
 
 ```sh
 flutter run -d <设备ID> --dart-define=LEDGER_API_URL=https://你的服务域名/api

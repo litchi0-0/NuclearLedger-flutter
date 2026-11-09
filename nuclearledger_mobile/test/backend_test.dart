@@ -12,6 +12,10 @@ http.Response ok(Object? data) => http.Response.bytes(
 );
 
 void main() {
+  test('默认将注册和登录请求发往线上 HTTPS 后端', () {
+    expect(configuredBackend(), Uri.parse('https://www.cshyt.com/api'));
+  });
+
   test('登录、读取及新增使用后端约定的路径、鉴权和账单字段', () async {
     final calls = <String>[];
     final row = {

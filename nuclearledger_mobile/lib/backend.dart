@@ -1,17 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import 'ledger.dart';
 
 Uri configuredBackend() {
   const override = String.fromEnvironment('LEDGER_API_URL');
-  final host = !kIsWeb && defaultTargetPlatform == TargetPlatform.android
-      ? '10.0.2.2'
-      : 'localhost';
-  return Uri.parse(override.isEmpty ? 'http://$host:8080/api' : override);
+  return Uri.parse(override.isEmpty ? 'https://www.cshyt.com/api' : override);
 }
 
 class ApiError implements Exception {
