@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -14,6 +12,8 @@ import 'category_icon.dart';
 import 'ledger.dart';
 import 'ledger_theme.dart';
 import 'profile_page.dart';
+import 'recurring_ledger.dart';
+import 'recurring_page.dart';
 import 'stats.dart';
 import 'walnut_pet.dart';
 import 'walnut_home_banner.dart';
@@ -56,7 +56,7 @@ class _LedgerHomeState extends State<LedgerHome> with WidgetsBindingObserver {
   (int, bool)? syncedSystemPet;
   int lastQuickEntry = 0;
   bool readingSystemPet = false;
-  static const storageKey = 'ledger.entries.v1';
+  late final localLedger = LocalLedger(prefs);
   List<Entry> entries = [];
   DateTime month = DateTime.now();
   String? loadError;
@@ -72,9 +72,7 @@ class _LedgerHomeState extends State<LedgerHome> with WidgetsBindingObserver {
     super.initState();
     lastQuickEntry = walnut.quickEntryRequests;
     walnut.addListener(updateWalnut);
-    if (supportsSystemOverlay) {
-      WidgetsBinding.instance.addObserver(this);
-    }
+    WidgetsBinding.instance.addObserver(this);
     updateWalnutSettings(() async {
       if (supportsSystemOverlay) await readSystemPet();
       if (mounted) await walnut.load();
@@ -100,7 +98,12 @@ class _LedgerHomeState extends State<LedgerHome> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) readSystemPet();
+    if (state == AppLifecycleState.resumed) resumeLedger();
+  }
+
+  Future<void> resumeLedger() async {
+    if (!busy && !loading && !editorOpen) await load(keepMonth: true);
+    if (mounted && supportsSystemOverlay) await readSystemPet();
   }
 
   Future<void> readSystemPet() async {
@@ -197,23 +200,24 @@ class _LedgerHomeState extends State<LedgerHome> with WidgetsBindingObserver {
     super.dispose();
   }
 
-  Future<List<Entry>> readLocal() async {
-    final raw = await prefs.getString(storageKey);
-    return raw == null
-        ? []
-        : (jsonDecode(raw) as List)
-              .map((r) => Entry.fromJson(r as List))
-              .toList();
+  Future<List<Entry>> readLocal() async => (await localLedger.read()).entries;
+
+  Future<void> openRecurring() async {
+    if (busy || loading) return;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(builder: (_) => RecurringPage(ledger: localLedger)),
+    );
+    if (mounted && !busy && !loading) await load(keepMonth: true);
   }
 
-  Future<void> load() async {
+  Future<void> load({bool keepMonth = false}) async {
     setState(() => loading = true);
     try {
-      final loaded = await readLocal();
+      final loaded = (await localLedger.applyDue(DateTime.now())).entries;
       if (!mounted) return;
       setState(() {
         entries = sorted(loaded);
-        if (entries.isNotEmpty) month = entries.first.date;
+        if (!keepMonth && entries.isNotEmpty) month = entries.first.date;
         loading = false;
         loadFailed = false;
       });
@@ -231,10 +235,7 @@ class _LedgerHomeState extends State<LedgerHome> with WidgetsBindingObserver {
       rows..sort((a, b) => b.date.compareTo(a.date));
 
   Future<void> save(List<Entry> next, {DateTime? jumpTo}) async {
-    await prefs.setString(
-      storageKey,
-      jsonEncode(next.map((e) => e.toJson()).toList()),
-    );
+    await localLedger.writeEntries(next);
     if (!mounted) return;
     setState(() {
       entries = sorted(next);
@@ -774,7 +775,7 @@ class _LedgerHomeState extends State<LedgerHome> with WidgetsBindingObserver {
                       ),
                     ),
             ),
-            ProfilePage(readLocal: readLocal),
+            ProfilePage(readLocal: readLocal, onRecurring: openRecurring),
           ],
         ),
       ),

@@ -10,11 +10,13 @@ class ProfilePage extends StatefulWidget {
   const ProfilePage({
     super.key,
     required this.readLocal,
+    this.onRecurring,
     this.sessionStore = const SecureAccountSessionStore(),
     this.createBackend = LedgerBackend.configured,
   });
 
   final Future<List<Entry>> Function() readLocal;
+  final VoidCallback? onRecurring;
   final AccountSessionStore sessionStore;
   final LedgerBackend Function() createBackend;
 
@@ -237,6 +239,22 @@ class _ProfilePageState extends State<ProfilePage> {
                 ),
               ),
             ),
+            if (widget.onRecurring case final open?) ...[
+              const SizedBox(height: 12),
+              Card(
+                color: ledgerSheet,
+                child: ListTile(
+                  onTap: open,
+                  leading: const Icon(
+                    Icons.event_repeat_rounded,
+                    color: ledgerGreen,
+                  ),
+                  title: const Text('周期账单'),
+                  subtitle: const Text('每月固定收入和支出'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                ),
+              ),
+            ],
             if (username != null) ...[
               const SizedBox(height: 12),
               FilledButton.icon(

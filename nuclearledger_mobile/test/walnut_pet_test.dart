@@ -16,6 +16,29 @@ void main() {
         .setMockMethodCallHandler(channel, (_) async => null);
   });
 
+  testWidgets('从我的添加当天到期的周期支出，回明细可见', (tester) async {
+    await tester.pumpWidget(const MainApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('我的').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('周期账单'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('添加周期账单'));
+    await tester.pumpAndSettle();
+    final fields = find.byType(TextFormField);
+    await tester.enterText(fields.at(0), '房租');
+    await tester.enterText(fields.at(1), '800');
+    await tester.tap(find.text('保存'));
+    await tester.pumpAndSettle();
+    expect(find.text('房租'), findsOneWidget);
+    Navigator.of(tester.element(find.text('房租'))).pop();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('明细'));
+    await tester.pumpAndSettle();
+    expect(find.text('房租'), findsOneWidget);
+    expect(find.text('−¥800.00'), findsOneWidget);
+  });
+
   testWidgets('首页展示核桃状态，收支汇总只在统计页', (tester) async {
     await tester.binding.setSurfaceSize(const Size(320, 640));
     addTearDown(() => tester.binding.setSurfaceSize(null));
