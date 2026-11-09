@@ -15,6 +15,7 @@ import 'ledger_theme.dart';
 import 'sign_in.dart';
 import 'stats.dart';
 import 'walnut_pet.dart';
+import 'walnut_home_banner.dart';
 import 'walnut_orchard_page.dart';
 
 void main() => runApp(const MainApp());
@@ -430,6 +431,15 @@ class _LedgerHomeState extends State<LedgerHome> with WidgetsBindingObserver {
     }
   }
 
+  void openWalnutOrchard() {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        settings: const RouteSettings(name: WalnutOrchardPage.routeName),
+        builder: (_) => WalnutOrchardPage(pet: walnut),
+      ),
+    );
+  }
+
   Future<void> showWalnutGrowth() => showDialog<void>(
     context: context,
     builder: (dialog) {
@@ -529,16 +539,7 @@ class _LedgerHomeState extends State<LedgerHome> with WidgetsBindingObserver {
                 if (value == 'refresh') load(keepMonth: true);
                 if (value == 'logout') Navigator.of(context).pop();
                 if (value == 'growth') showWalnutGrowth();
-                if (value == 'orchard') {
-                  Navigator.of(context).push<void>(
-                    MaterialPageRoute(
-                      settings: const RouteSettings(
-                        name: WalnutOrchardPage.routeName,
-                      ),
-                      builder: (_) => WalnutOrchardPage(pet: walnut),
-                    ),
-                  );
-                }
+                if (value == 'orchard') openWalnutOrchard();
                 if (value == 'system-pet') showSystemPetSettings();
                 if (value == 'pet') {
                   updateWalnutSettings(
@@ -625,6 +626,13 @@ class _LedgerHomeState extends State<LedgerHome> with WidgetsBindingObserver {
                               children: [
                                 if (busy) const LinearProgressIndicator(),
                                 if (progress case final message?) Text(message),
+                                if (!stats && walnut.ready) ...[
+                                  WalnutHomeBanner(
+                                    pet: walnut,
+                                    onOpenOrchard: openWalnutOrchard,
+                                  ),
+                                  const SizedBox(height: 8),
+                                ],
                                 Row(
                                   mainAxisAlignment:
                                       MainAxisAlignment.spaceBetween,
@@ -657,8 +665,10 @@ class _LedgerHomeState extends State<LedgerHome> with WidgetsBindingObserver {
                                     ),
                                   ],
                                 ),
-                                const SizedBox(height: 12),
-                                MonthSummary(rows: monthly),
+                                if (stats) ...[
+                                  const SizedBox(height: 12),
+                                  MonthSummary(rows: monthly),
+                                ],
                               ],
                             ),
                           ),

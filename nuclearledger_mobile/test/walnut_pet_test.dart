@@ -19,6 +19,25 @@ void main() {
         .setMockMethodCallHandler(channel, (_) async => null);
   });
 
+  testWidgets('首页展示核桃状态，收支汇总只在统计页', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(const MainApp());
+    await tester.pumpAndSettle();
+    final summary = find.textContaining('本月结余');
+    expect(find.text('好感 0 · 成长 0'), findsOneWidget);
+    expect(summary, findsNothing);
+    await tester.tap(find.text('统计'));
+    await tester.pumpAndSettle();
+    expect(summary, findsOneWidget);
+    expect(find.text('好感 0 · 成长 0'), findsNothing);
+    await tester.tap(find.text('明细'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('好感 0 · 成长 0'));
+    await tester.pumpAndSettle();
+    expect(find.text('核桃果园'), findsOneWidget);
+  });
+
   testWidgets('新增才成长，破壳后重启保留进度', (tester) async {
     final pet = find.bySemanticsLabel('核桃，轻点互动，长按记一笔');
     final semantics = tester.ensureSemantics();
@@ -105,7 +124,7 @@ void main() {
     await tester.pumpAndSettle();
     final body = find.byType(CustomScrollView);
     final pet = find.bySemanticsLabel('核桃，轻点互动，长按记一笔');
-    final art = find.byType(WalnutArt);
+    final art = find.descendant(of: pet, matching: find.byType(WalnutArt));
     final bodyRect = tester.getRect(body);
     final petRect = tester.getRect(pet);
     final initial = tester.getCenter(art);
@@ -165,7 +184,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('好感度 5 · 成长值 5'), findsOneWidget);
     expect(find.text('累计记账 0 笔'), findsOneWidget);
-    expect(find.text('核桃 · 破壳'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text('核桃 · 破壳'),
+      ),
+      findsOneWidget,
+    );
     semantics.dispose();
   });
 
