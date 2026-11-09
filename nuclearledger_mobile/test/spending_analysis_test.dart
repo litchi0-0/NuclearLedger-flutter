@@ -1,0 +1,36 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:nuclearledger_mobile/ledger.dart';
+import 'package:nuclearledger_mobile/spending_analysis.dart';
+
+void main() {
+  final now = DateTime(2026, 1, 9);
+  test('识别今年和上月，跨年处理，无法确定的期间不猜测', () {
+    expect(wantsSpendingAnalysis('帮我分析下我这一年的消费'), isTrue);
+    expect(wantsSpendingAnalysis('午饭花了18元'), isFalse);
+    expect(spendingPeriod('分析今年的消费', now)!.start, DateTime(2026));
+    expect(spendingPeriod('分析今年的消费', now)!.end, DateTime(2026, 1, 10));
+    expect(spendingPeriod('分析上个月的消费', now)!.start, DateTime(2025, 12));
+    expect(spendingPeriod('分析2025年10月的消费', now)!.label, '2025年10月');
+    expect(spendingPeriod('分析2025年13月的消费', now), isNull);
+    expect(spendingPeriod('分析消费', now), isNull);
+  });
+
+  test('只汇总选中日期内的支出，金额与比例可核对且不发送备注', () {
+    final report = SpendingAnalysis(spendingPeriod('分析本月支出', now)!, [
+      Entry(DateTime(2026, 1, 2), false, '餐饮', 3000, '个人备注'),
+      Entry(DateTime(2026, 1, 9), false, '交通', 1000, ''),
+      Entry(DateTime(2026, 1, 10), false, '未来', 3000, ''),
+      Entry(DateTime(2026, 1, 4), true, '工资', 900000, ''),
+      Entry(DateTime(2025, 12, 31), false, '上月', 10000, ''),
+    ]);
+    expect(report.display, contains('餐饮  ¥30.00（75.0%）'));
+    expect(report.toJson(), {
+      'period': '2026年1月',
+      'total_cents': 4000,
+      'categories': [
+        {'name': '餐饮', 'cents': 3000},
+        {'name': '交通', 'cents': 1000},
+      ],
+    });
+  });
+}

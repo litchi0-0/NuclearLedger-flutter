@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 
 import 'ledger.dart';
 import 'ledger_theme.dart';
+import 'spending_analysis.dart';
 import 'walnut_pet.dart';
 
 typedef WalnutTurn = ({String role, String content});
@@ -36,8 +37,9 @@ Entry? decodeWalnutDraft(Object? raw) {
 }
 
 class WalnutChat extends StatefulWidget {
-  const WalnutChat({super.key, required this.stage});
+  const WalnutChat({super.key, required this.stage, required this.entries});
   final WalnutStage stage;
+  final List<Entry> entries;
 
   @override
   State<WalnutChat> createState() => _WalnutChatState();
@@ -50,7 +52,7 @@ class _WalnutChatState extends State<WalnutChat> {
   );
   final controller = TextEditingController();
   final client = http.Client();
-  final turns = <({WalnutTurn message, Entry? draft})>[];
+  final turns = <({WalnutTurn message, Entry? draft, String? summary})>[];
   bool sending = false;
   String? error;
 
@@ -64,11 +66,48 @@ class _WalnutChatState extends State<WalnutChat> {
   Future<void> send() async {
     final text = controller.text.trim();
     if (sending || text.isEmpty) return;
-    final history = turns.reversed.take(8).toList().reversed;
+    final analyze = wantsSpendingAnalysis(text);
+    final period = analyze ? spendingPeriod(text, DateTime.now()) : null;
+    final report = period == null
+        ? null
+        : SpendingAnalysis(period, widget.entries);
+    if (analyze && (report == null || report.totalCents == 0)) {
+      setState(() {
+        error = null;
+        turns.add((
+          message: (role: 'user', content: text),
+          draft: null,
+          summary: null,
+        ));
+        turns.add((
+          message: (
+            role: 'assistant',
+            content: report == null
+                ? '想看哪个时间段？试试说「分析今年消费」「分析上个月支出」或「分析2026年10月消费」。'
+                : '${report.label}在当前账本没有支出记录，暂时算不了占比。',
+          ),
+          draft: null,
+          summary: null,
+        ));
+        controller.clear();
+      });
+      return;
+    }
+    final history = turns
+        .where((turn) => turn.summary == null)
+        .toList()
+        .reversed
+        .take(8)
+        .toList()
+        .reversed;
     setState(() {
       sending = true;
       error = null;
-      turns.add((message: (role: 'user', content: text), draft: null));
+      turns.add((
+        message: (role: 'user', content: text),
+        draft: null,
+        summary: null,
+      ));
       controller.clear();
     });
     try {
@@ -78,8 +117,9 @@ class _WalnutChatState extends State<WalnutChat> {
             headers: {'Content-Type': 'application/json; charset=utf-8'},
             body: jsonEncode({
               'message': text,
+              if (report != null) 'analysis': report.toJson(),
               'history': [
-                for (final turn in history)
+                for (final turn in report == null ? history : <Never>[])
                   {'role': turn.message.role, 'content': turn.message.content},
               ],
             }),
@@ -93,12 +133,16 @@ class _WalnutChatState extends State<WalnutChat> {
         );
       }
       final reply = body['reply'] as String;
-      final draft = decodeWalnutDraft(body['draft']);
+      if (report != null && body['analyzed'] != true) {
+        throw const FormatException('AI 服务还不能分析消费');
+      }
+      final draft = report == null ? decodeWalnutDraft(body['draft']) : null;
       if (!mounted) return;
       setState(
         () => turns.add((
           message: (role: 'assistant', content: reply),
           draft: draft,
+          summary: report?.display,
         )),
       );
     } catch (e) {
@@ -142,8 +186,9 @@ class _WalnutChatState extends State<WalnutChat> {
                         turn.message.content,
                         user: turn.message.role == 'user',
                         draft: turn.draft,
+                        summary: turn.summary,
                       ),
-                    _bubble('你好呀，我是核桃！想聊聊天，还是记一笔？试试说「午饭花了 18 元」。'),
+                    _bubble('你好呀，我是核桃！可以说「午饭花了 18 元」记账，也可以问「帮我分析这个月的消费」。'),
                   ],
                 ),
               ),
@@ -160,7 +205,7 @@ class _WalnutChatState extends State<WalnutChat> {
               const Padding(
                 padding: EdgeInsets.symmetric(horizontal: 16),
                 child: Text(
-                  '消息会发送到 AI 服务；账单需核对后保存。',
+                  '消息和消费汇总会发送到 AI 服务；账单需核对后保存。',
                   style: TextStyle(color: ledgerMuted, fontSize: 12),
                 ),
               ),
@@ -195,7 +240,12 @@ class _WalnutChatState extends State<WalnutChat> {
     ),
   );
 
-  Widget _bubble(String text, {bool user = false, Entry? draft}) => Align(
+  Widget _bubble(
+    String text, {
+    bool user = false,
+    Entry? draft,
+    String? summary,
+  }) => Align(
     alignment: user ? Alignment.centerRight : Alignment.centerLeft,
     child: Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -220,6 +270,7 @@ class _WalnutChatState extends State<WalnutChat> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  if (summary != null) ...[Text(summary), const Divider()],
                   Text(text),
                   if (draft != null) ...[
                     const Divider(),

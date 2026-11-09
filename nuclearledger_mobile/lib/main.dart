@@ -370,7 +370,12 @@ class _LedgerHomeState extends State<LedgerHome> with WidgetsBindingObserver {
 
   Future<void> openWalnutChat() async {
     final draft = await Navigator.of(context).push<Entry>(
-      MaterialPageRoute(builder: (_) => WalnutChat(stage: walnut.stage)),
+      MaterialPageRoute(
+        builder: (_) => WalnutChat(
+          stage: walnut.stage,
+          entries: List.unmodifiable(entries),
+        ),
+      ),
     );
     if (mounted && draft != null) await editDraft(draft: draft);
   }
