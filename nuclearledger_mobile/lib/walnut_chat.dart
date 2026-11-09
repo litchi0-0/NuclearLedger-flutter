@@ -177,8 +177,24 @@ class _WalnutChatState extends State<WalnutChat> {
   Future<void> send() async {
     final text = controller.text.trim();
     if (sending || loadingHistory || text.isEmpty) return;
-    final analyze = wantsSpendingAnalysis(text);
-    final period = analyze ? spendingPeriod(text, DateTime.now()) : null;
+    final previousQuestions = turns.reversed
+        .where((turn) => turn.message.role == 'user')
+        .map((turn) => turn.message.content)
+        .where((question) => !isLedgerFollowUp(question));
+    final previous = previousQuestions.firstOrNull;
+    final followUp = isLedgerFollowUp(text) && previous != null;
+    final query = followUp ? previous : text;
+    final now = DateTime.now();
+    final budget = explicitMonthlyBudget(text);
+    final budgetFollowUp =
+        budget != null &&
+        previous != null &&
+        wantsRemainingDailyBudget(previous);
+    final dailyBudget = wantsRemainingDailyBudget(query) || budgetFollowUp;
+    final analyze = dailyBudget || wantsSpendingAnalysis(query);
+    final period = analyze
+        ? spendingPeriod(dailyBudget ? '本月' : query, now)
+        : null;
     final history = turns
         .where((turn) => turn.summary == null)
         .toList()
@@ -208,6 +224,18 @@ class _WalnutChatState extends State<WalnutChat> {
         if (!mounted) return;
         report = SpendingAnalysis(period, latest);
       }
+      if (dailyBudget && report != null) {
+        final reply = remainingDailyBudgetReply(now, report.totalCents, budget);
+        setState(
+          () => turns.add((
+            message: (role: 'assistant', content: reply),
+            drafts: const [],
+            summary: null,
+          )),
+        );
+        await persist(text, reply, null);
+        return;
+      }
       if (analyze && (report == null || report.totalCents == 0)) {
         final reply = report == null
             ? '这个时间范围暂不支持。可以试试「分析上个月支出」或「分析2026年10月消费」。'
@@ -227,7 +255,7 @@ class _WalnutChatState extends State<WalnutChat> {
             Uri.parse(endpoint),
             headers: {'Content-Type': 'application/json; charset=utf-8'},
             body: jsonEncode({
-              'message': text,
+              'message': report == null ? text : query,
               'multiple_drafts': true,
               if (report != null) 'analysis': report.toJson(),
               'history': [

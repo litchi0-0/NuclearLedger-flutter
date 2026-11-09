@@ -3,8 +3,37 @@ import 'ledger.dart';
 typedef SpendingPeriod = ({String label, DateTime start, DateTime end});
 
 bool wantsSpendingAnalysis(String text) =>
-    RegExp(r'消费|支出|花销|开销|花了多少|花钱|花的钱').hasMatch(text) &&
-    RegExp(r'分析|占比|建议|花了多少|总结|复盘|花在哪|都花|看看|看下').hasMatch(text);
+    RegExp(r'账单|消费|支出|花销|开销|花了多少|花钱|花的钱').hasMatch(text) &&
+    RegExp(r'分析|占比|建议|花了多少|总结|复盘|花在哪|都花|看看|看下|看一下|查一下|查下').hasMatch(text);
+
+bool isLedgerFollowUp(String text) =>
+    RegExp(r'^(?:你|帮我)?(?:再)?(?:看下|看看|看一下|查下|查一下)[。！？?！\s]*$')
+        .hasMatch(text.trim());
+
+bool wantsRemainingDailyBudget(String text) =>
+    RegExp(r'剩下|剩余|余下|还能').hasMatch(text) &&
+    RegExp(r'平均|每天|一天').hasMatch(text) &&
+    RegExp(r'钱|花|预算').hasMatch(text);
+
+int? explicitMonthlyBudget(String text) {
+  final match = RegExp(
+    r'(?:本月|这个月)?\s*(?:总)?预算\s*(?:是|为|有|[:：=])?\s*(\d+(?:\.\d{1,2})?)(?![\d.万千])',
+  ).firstMatch(text);
+  return match == null ? null : parseCents(match[1]!);
+}
+
+String remainingDailyBudgetReply(DateTime now, int spent, int? budget) {
+  final prefix = '本月本机账本已支出 ${money(spent)}。';
+  if (budget == null) {
+    return '$prefix要算剩下每天能花多少，还需要你的本月总预算。可以回复「本月预算 6000 元」。';
+  }
+  final remaining = budget - spent;
+  final days = DateTime(now.year, now.month + 1, 0).day - now.day;
+  final detail = '按本月预算 ${money(budget)}，剩余 ${money(remaining)}。';
+  if (days == 0) return '$prefix$detail 今天是月末，没有剩余天数。';
+  if (remaining <= 0) return '$prefix$detail 已无可用预算，剩下 $days 天建议先只安排必要支出。';
+  return '$prefix$detail 从明天到月底还有 $days 天，平均每天可花 ${money(remaining ~/ days)}。';
+}
 
 SpendingPeriod? spendingPeriod(String text, DateTime now) {
   final today = DateTime(now.year, now.month, now.day);

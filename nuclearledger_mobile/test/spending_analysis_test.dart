@@ -4,6 +4,21 @@ import 'package:nuclearledger_mobile/spending_analysis.dart';
 
 void main() {
   final now = DateTime(2026, 1, 9);
+  test('剩余每日预算使用实际支出，只接受明确预算', () {
+    final date = DateTime(2026, 11, 9);
+    expect(wantsRemainingDailyBudget('我剩下日子平均多少钱'), isTrue);
+    expect(
+      remainingDailyBudgetReply(date, 180000, null),
+      contains('需要你的本月总预算'),
+    );
+    final budget = explicitMonthlyBudget('本月预算 6000 元');
+    expect(budget, 600000);
+    expect(
+      remainingDailyBudgetReply(date, 180000, budget),
+      contains('平均每天可花 ¥200.00'),
+    );
+    expect(explicitMonthlyBudget('我有一笔收入 6000 元'), isNull);
+  });
   test('默认本月，识别指定年月，不替换不支持的时间范围', () {
     expect(wantsSpendingAnalysis('帮我分析下我这一年的消费'), isTrue);
     expect(wantsSpendingAnalysis('午饭花了18元'), isFalse);

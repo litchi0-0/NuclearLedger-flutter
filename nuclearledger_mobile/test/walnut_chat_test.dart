@@ -66,16 +66,16 @@ void main() {
           ),
         ),
       );
-      Future<void> ask() async {
-        await tester.enterText(find.byType(TextField), '分析支出');
+      Future<void> ask(String question) async {
+        await tester.enterText(find.byType(TextField), question);
         await tester.tap(find.byTooltip('发送消息'));
         await tester.pumpAndSettle();
       }
 
-      await ask();
+      await ask('你看下这个月的账单');
       expect(find.text('餐饮是主要支出'), findsOneWidget);
       cents = 3000;
-      await ask();
+      await ask('你看下');
       expect(sent.map((body) => body['analysis']['total_cents']), [1800, 3000]);
       expect(jsonEncode(sent), isNot(contains('私人备注')));
     }, () => mock);
