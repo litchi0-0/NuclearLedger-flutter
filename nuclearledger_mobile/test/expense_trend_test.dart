@@ -37,7 +37,6 @@ void main() {
             child: StatefulBuilder(
               builder: (context, update) => StatsContent(
                 all: [january, february, otherYear],
-                monthly: [january],
                 month: DateTime(2020, 1),
                 income: false,
                 annual: annual,

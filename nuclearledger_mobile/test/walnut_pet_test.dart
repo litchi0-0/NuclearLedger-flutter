@@ -35,6 +35,28 @@ void main() {
     expect(find.text('核桃果园'), findsOneWidget);
   });
 
+  testWidgets('统计切到当年后，结余合计同年各月且排除其他年', (tester) async {
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.withData({
+          'ledger.entries.v1':
+              '[["2025-03-01",true,"工资",5000,""],'
+              '["2025-02-01",false,"餐饮",1200,""],'
+              '["2024-12-01",false,"购物",9000,""]]',
+        });
+    await tester.pumpWidget(const MainApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('统计'));
+    await tester.pumpAndSettle();
+    expect(find.text('本月结余 · 1 笔'), findsOneWidget);
+    await tester.tap(find.text('当年'));
+    await tester.pumpAndSettle();
+    expect(find.text('2025 年结余 · 2 笔'), findsOneWidget);
+    expect(find.text('¥38.00'), findsOneWidget);
+    await tester.tap(find.text('当月'));
+    await tester.pumpAndSettle();
+    expect(find.text('本月结余 · 1 笔'), findsOneWidget);
+  });
+
   testWidgets('新增才成长，破壳后重启保留进度', (tester) async {
     final pet = find.bySemanticsLabel('核桃，轻点互动，长按记一笔');
     final semantics = tester.ensureSemantics();

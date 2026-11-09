@@ -20,9 +20,26 @@ const _palette = [
 
 String monthLabel(DateTime date) => '${date.year}年${date.month}月';
 
-class MonthSummary extends StatelessWidget {
-  const MonthSummary({super.key, required this.rows});
+List<Entry> statisticsPeriodRows(
+  List<Entry> rows,
+  DateTime month, {
+  required bool annual,
+}) {
+  final today = DateUtils.dateOnly(DateTime.now());
+  return rows
+      .where(
+        (entry) =>
+            entry.date.year == month.year &&
+            (annual || entry.date.month == month.month) &&
+            !DateUtils.dateOnly(entry.date).isAfter(today),
+      )
+      .toList();
+}
+
+class PeriodSummary extends StatelessWidget {
+  const PeriodSummary({super.key, required this.rows, required this.label});
   final List<Entry> rows;
+  final String label;
 
   @override
   Widget build(BuildContext context) {
@@ -45,7 +62,7 @@ class MonthSummary extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  '本月结余 · ${rows.length} 笔',
+                  '$label · ${rows.length} 笔',
                   style: const TextStyle(color: Color(0xffdee9d8)),
                 ),
               ),
@@ -101,7 +118,6 @@ class StatsContent extends StatelessWidget {
   const StatsContent({
     super.key,
     required this.all,
-    required this.monthly,
     required this.month,
     required this.income,
     required this.onIncome,
@@ -109,18 +125,14 @@ class StatsContent extends StatelessWidget {
     required this.onPeriodChanged,
   });
 
-  final List<Entry> all, monthly;
+  final List<Entry> all;
   final DateTime month;
   final bool income, annual;
   final ValueChanged<bool> onIncome, onPeriodChanged;
 
   @override
   Widget build(BuildContext context) {
-    final today = DateUtils.dateOnly(DateTime.now());
-    final categoryRows =
-        (annual ? all.where((entry) => entry.date.year == month.year) : monthly)
-            .where((entry) => !DateUtils.dateOnly(entry.date).isAfter(today))
-            .toList();
+    final categoryRows = statisticsPeriodRows(all, month, annual: annual);
     final ranked = categories(categoryRows, income).entries.toList();
     final sum = total(categoryRows, income);
     final period = annual ? '当年' : '当月';

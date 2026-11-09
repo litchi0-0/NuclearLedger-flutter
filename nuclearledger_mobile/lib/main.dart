@@ -592,7 +592,16 @@ class _LedgerHomeState extends State<LedgerHome> with WidgetsBindingObserver {
                                     ),
                                     if (stats) ...[
                                       const SizedBox(height: 12),
-                                      MonthSummary(rows: monthly),
+                                      PeriodSummary(
+                                        rows: statisticsPeriodRows(
+                                          entries,
+                                          month,
+                                          annual: annualStats,
+                                        ),
+                                        label: annualStats
+                                            ? '${month.year} 年结余'
+                                            : '本月结余',
+                                      ),
                                     ],
                                   ],
                                 ),
@@ -609,7 +618,6 @@ class _LedgerHomeState extends State<LedgerHome> with WidgetsBindingObserver {
                                 sliver: SliverToBoxAdapter(
                                   child: StatsContent(
                                     all: entries,
-                                    monthly: monthly,
                                     month: month,
                                     income: income,
                                     annual: annualStats,
