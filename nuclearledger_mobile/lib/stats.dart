@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import 'expense_trend.dart';
 import 'ledger.dart';
 import 'ledger_theme.dart';
 
@@ -136,6 +137,8 @@ class StatsContent extends StatelessWidget {
     );
     return Column(
       children: [
+        ExpenseTrend(rows: all, month: month),
+        const SizedBox(height: 12),
         _panel([
           _heading('近六个月收支'),
           const SizedBox(height: 10),
