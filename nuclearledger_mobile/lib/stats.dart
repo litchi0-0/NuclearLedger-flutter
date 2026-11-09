@@ -3,17 +3,18 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import 'ledger.dart';
+import 'ledger_theme.dart';
 
-const incomeColor = Color(0xff2456af);
-const expenseColor = Color(0xffa84927);
-const _ink = Color(0xff132644);
+const incomeColor = ledgerGreen;
+const expenseColor = ledgerRust;
+const _ink = ledgerInk;
 const _palette = [
-  Color(0xff2456af),
-  Color(0xffa84927),
-  Color(0xff08766f),
-  Color(0xff75539b),
+  ledgerGreen,
+  ledgerRust,
+  Color(0xff627046),
+  Color(0xff765572),
   Color(0xff88651d),
-  Color(0xff496581),
+  Color(0xff476b78),
 ];
 
 String monthLabel(DateTime date) => '${date.year}年${date.month}月';
@@ -29,31 +30,48 @@ class MonthSummary extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: _ink,
-        borderRadius: BorderRadius.circular(20),
+        color: ledgerGreen,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xff204237)),
+        boxShadow: const [
+          BoxShadow(color: Color(0x1a39281f), offset: Offset(0, 3)),
+        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            '本月结余  /  ${rows.length} 笔',
-            style: const TextStyle(color: Color(0xffc1cce0)),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '本月结余 · ${rows.length} 笔',
+                  style: const TextStyle(color: Color(0xffdee9d8)),
+                ),
+              ),
+              const ExcludeSemantics(
+                child: Icon(
+                  Icons.auto_stories_outlined,
+                  size: 22,
+                  color: ledgerHoney,
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 5),
           Text(
             money(income - expense),
             style: const TextStyle(
-              color: Colors.white,
+              color: ledgerSheet,
               fontSize: 34,
               fontWeight: FontWeight.w800,
               fontFeatures: [FontFeature.tabularFigures()],
             ),
           ),
-          const Divider(height: 26, color: Color(0xff42526f)),
+          const Divider(height: 26, color: Color(0xff779086)),
           Row(
             children: [
-              Expanded(child: _metric('收入', income, const Color(0xffa9c6ff))),
-              Expanded(child: _metric('支出', expense, const Color(0xffffbf9e))),
+              Expanded(child: _metric('收入', income, const Color(0xffdceccf))),
+              Expanded(child: _metric('支出', expense, const Color(0xffffd0a1))),
             ],
           ),
         ],
@@ -68,9 +86,10 @@ class MonthSummary extends StatelessWidget {
       Text(
         money(cents),
         style: const TextStyle(
-          color: Colors.white,
+          color: ledgerSheet,
           fontWeight: FontWeight.w700,
           fontSize: 17,
+          fontFeatures: [FontFeature.tabularFigures()],
         ),
       ),
     ],
@@ -253,8 +272,9 @@ class StatsContent extends StatelessWidget {
     width: double.infinity,
     padding: const EdgeInsets.all(16),
     decoration: BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(16),
+      color: ledgerSheet,
+      border: Border.all(color: ledgerRule),
+      borderRadius: BorderRadius.circular(12),
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'ledger.dart';
+import 'ledger_theme.dart';
 
 class EditResult {
   const EditResult(this.entry);
@@ -129,6 +130,11 @@ class _EntryEditorState extends State<EntryEditor> {
                 const SizedBox(height: 20),
                 TextFormField(
                   controller: amount,
+                  style: const TextStyle(
+                    fontSize: 26,
+                    fontWeight: FontWeight.w700,
+                    color: ledgerInk,
+                  ),
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
@@ -174,7 +180,11 @@ class _EntryEditorState extends State<EntryEditor> {
                   ),
                 ),
                 const SizedBox(height: 20),
-                FilledButton(onPressed: submit, child: const Text('保存账单')),
+                FilledButton.icon(
+                  onPressed: submit,
+                  icon: const Icon(Icons.check_rounded),
+                  label: const Text('保存账单'),
+                ),
               ],
             ),
           ),

@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'backend.dart';
 import 'entry_editor.dart';
 import 'ledger.dart';
+import 'ledger_theme.dart';
 import 'sign_in.dart';
 import 'stats.dart';
 import 'walnut_pet.dart';
@@ -27,14 +28,7 @@ class MainApp extends StatelessWidget {
     locale: const Locale('zh', 'CN'),
     supportedLocales: const [Locale('zh', 'CN')],
     localizationsDelegates: GlobalMaterialLocalizations.delegates,
-    theme: ThemeData(
-      colorScheme: ColorScheme.fromSeed(seedColor: incomeColor),
-      scaffoldBackgroundColor: const Color(0xfff2f5fa),
-      appBarTheme: const AppBarTheme(backgroundColor: Color(0xfff2f5fa)),
-      inputDecorationTheme: const InputDecorationTheme(
-        border: OutlineInputBorder(),
-      ),
-    ),
+    theme: walnutLedgerTheme(),
     home: const LedgerHome(),
   );
 }
@@ -741,12 +735,20 @@ class _LedgerHomeState extends State<LedgerHome> with WidgetsBindingObserver {
                                         child: Text(
                                           dayLabel(item.date),
                                           style: const TextStyle(
+                                            color: ledgerMuted,
                                             fontWeight: FontWeight.w700,
                                           ),
                                         ),
                                       ),
+                                    const SizedBox(height: 4),
                                     Material(
-                                      color: Colors.white,
+                                      color: ledgerSheet,
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(10),
+                                        side: const BorderSide(
+                                          color: ledgerRule,
+                                        ),
+                                      ),
                                       child: ListTile(
                                         onTap: enabled
                                             ? () => edit(item)
