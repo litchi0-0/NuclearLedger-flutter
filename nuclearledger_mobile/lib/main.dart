@@ -66,6 +66,7 @@ class _LedgerHomeState extends State<LedgerHome> with WidgetsBindingObserver {
       loadFailed = false,
       busy = false,
       stats = false,
+      annualStats = false,
       income = false;
 
   @override
@@ -699,6 +700,11 @@ class _LedgerHomeState extends State<LedgerHome> with WidgetsBindingObserver {
                                 monthly: monthly,
                                 month: month,
                                 income: income,
+                                annual: annualStats,
+                                onPeriodChanged: (value) => setState(() {
+                                  annualStats = value;
+                                  income = false;
+                                }),
                                 onIncome: (v) => setState(() => income = v),
                               ),
                             ),

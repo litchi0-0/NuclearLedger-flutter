@@ -36,27 +36,37 @@ List<int> expenseTrend(
 }
 
 class ExpenseTrend extends StatefulWidget {
-  const ExpenseTrend({super.key, required this.rows, required this.month});
+  const ExpenseTrend({
+    super.key,
+    required this.rows,
+    required this.month,
+    required this.annual,
+    required this.onPeriodChanged,
+  });
 
   final List<Entry> rows;
   final DateTime month;
+  final bool annual;
+  final ValueChanged<bool> onPeriodChanged;
 
   @override
   State<ExpenseTrend> createState() => _ExpenseTrendState();
 }
 
 class _ExpenseTrendState extends State<ExpenseTrend> {
-  bool annual = false;
   int? selected;
 
   @override
   void didUpdateWidget(ExpenseTrend oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.month != widget.month) selected = null;
+    if (oldWidget.month != widget.month || oldWidget.annual != widget.annual) {
+      selected = null;
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final annual = widget.annual;
     final values = expenseTrend(
       widget.rows,
       widget.month,
@@ -95,10 +105,7 @@ class _ExpenseTrendState extends State<ExpenseTrend> {
               ButtonSegment(value: true, label: Text('当年')),
             ],
             selected: {annual},
-            onSelectionChanged: (value) => setState(() {
-              annual = value.first;
-              selected = null;
-            }),
+            onSelectionChanged: (value) => widget.onPeriodChanged(value.first),
           ),
           const SizedBox(height: 10),
           Text(

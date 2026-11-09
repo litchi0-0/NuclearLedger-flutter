@@ -105,17 +105,26 @@ class StatsContent extends StatelessWidget {
     required this.month,
     required this.income,
     required this.onIncome,
+    required this.annual,
+    required this.onPeriodChanged,
   });
 
   final List<Entry> all, monthly;
   final DateTime month;
-  final bool income;
-  final ValueChanged<bool> onIncome;
+  final bool income, annual;
+  final ValueChanged<bool> onIncome, onPeriodChanged;
 
   @override
   Widget build(BuildContext context) {
-    final ranked = categories(monthly, income).entries.toList();
-    final sum = total(monthly, income);
+    final today = DateUtils.dateOnly(DateTime.now());
+    final categoryRows =
+        (annual ? all.where((entry) => entry.date.year == month.year) : monthly)
+            .where((entry) => !DateUtils.dateOnly(entry.date).isAfter(today))
+            .toList();
+    final ranked = categories(categoryRows, income).entries.toList();
+    final sum = total(categoryRows, income);
+    final period = annual ? '当年' : '当月';
+    final type = income ? '收入' : '支出';
     final end = month.year == 1 && month.month < 6 ? month.month - 1 : 5;
     final months = [
       for (var i = end; i >= 0; i--) DateTime(month.year, month.month - i),
@@ -137,60 +146,15 @@ class StatsContent extends StatelessWidget {
     );
     return Column(
       children: [
-        ExpenseTrend(rows: all, month: month),
+        ExpenseTrend(
+          rows: all,
+          month: month,
+          annual: annual,
+          onPeriodChanged: onPeriodChanged,
+        ),
         const SizedBox(height: 12),
         _panel([
-          _heading('近六个月收支'),
-          const SizedBox(height: 10),
-          const Wrap(
-            spacing: 16,
-            children: [_Legend('收入', incomeColor), _Legend('支出', expenseColor)],
-          ),
-          const SizedBox(height: 12),
-          if (values.every((p) => p.income == 0 && p.expense == 0))
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 28),
-              child: Text('这段时间还没有收支记录'),
-            )
-          else
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                for (final point in values)
-                  Expanded(
-                    child: Tooltip(
-                      triggerMode: TooltipTriggerMode.tap,
-                      message:
-                          '${monthLabel(point.date)}\n收入 ${money(point.income)}\n支出 ${money(point.expense)}',
-                      child: Column(
-                        children: [
-                          SizedBox(
-                            height: 110,
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              crossAxisAlignment: CrossAxisAlignment.end,
-                              children: [
-                                _bar(point.income / peak, incomeColor),
-                                const SizedBox(width: 4),
-                                _bar(point.expense / peak, expenseColor),
-                              ],
-                            ),
-                          ),
-                          const Divider(height: 8),
-                          Text(
-                            '${point.date.month}月',
-                            style: const TextStyle(fontSize: 12),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-        ]),
-        const SizedBox(height: 12),
-        _panel([
-          _heading('类别分布'),
+          _heading('$period$type占比'),
           const SizedBox(height: 12),
           SegmentedButton<bool>(
             segments: const [
@@ -204,7 +168,7 @@ class StatsContent extends StatelessWidget {
           if (ranked.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 20),
-              child: Text('当月没有${income ? '收入' : '支出'}记录'),
+              child: Text('$period没有$type记录'),
             )
           else ...[
             Center(
@@ -257,6 +221,56 @@ class StatsContent extends StatelessWidget {
                 ),
               ),
           ],
+        ]),
+        const SizedBox(height: 12),
+        _panel([
+          _heading('近六个月收支'),
+          const SizedBox(height: 10),
+          const Wrap(
+            spacing: 16,
+            children: [_Legend('收入', incomeColor), _Legend('支出', expenseColor)],
+          ),
+          const SizedBox(height: 12),
+          if (values.every((p) => p.income == 0 && p.expense == 0))
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 28),
+              child: Text('这段时间还没有收支记录'),
+            )
+          else
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                for (final point in values)
+                  Expanded(
+                    child: Tooltip(
+                      triggerMode: TooltipTriggerMode.tap,
+                      message:
+                          '${monthLabel(point.date)}\n收入 ${money(point.income)}\n支出 ${money(point.expense)}',
+                      child: Column(
+                        children: [
+                          SizedBox(
+                            height: 110,
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                _bar(point.income / peak, incomeColor),
+                                const SizedBox(width: 4),
+                                _bar(point.expense / peak, expenseColor),
+                              ],
+                            ),
+                          ),
+                          const Divider(height: 8),
+                          Text(
+                            '${point.date.month}月',
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
         ]),
       ],
     );
