@@ -47,7 +47,7 @@ void main() {
       await tester.longPress(pet);
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextFormField).first, '8');
-      await tester.tap(find.text('餐饮').first);
+      await tester.tap(find.widgetWithText(ActionChip, '餐饮'));
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('保存账单'));
       await tester.pumpAndSettle();
@@ -221,7 +221,7 @@ void main() {
       await tester.tap(find.text('记一笔'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextFormField).first, '8');
-      await tester.tap(find.text('餐饮'));
+      await tester.tap(find.widgetWithText(ActionChip, '餐饮'));
       await tester.ensureVisible(find.text('保存账单'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('保存账单'));

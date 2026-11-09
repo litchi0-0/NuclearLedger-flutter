@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'backend.dart';
 import 'entry_editor.dart';
+import 'category_icon.dart';
 import 'ledger.dart';
 import 'ledger_theme.dart';
 import 'sign_in.dart';
@@ -759,9 +760,10 @@ class _LedgerHomeState extends State<LedgerHome> with WidgetsBindingObserver {
                                           ),
                                           foregroundColor: color,
                                           child: Icon(
-                                            item.income
-                                                ? Icons.south_west
-                                                : Icons.north_east,
+                                            categoryIcon(
+                                              item.category,
+                                              income: item.income,
+                                            ),
                                             size: 18,
                                           ),
                                         ),

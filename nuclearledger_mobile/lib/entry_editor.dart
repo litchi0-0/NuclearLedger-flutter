@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'category_icon.dart';
 import 'ledger.dart';
 import 'ledger_theme.dart';
 
@@ -159,6 +160,10 @@ class _EntryEditorState extends State<EntryEditor> {
                   children: [
                     for (final name in suggestions)
                       ActionChip(
+                        avatar: Icon(
+                          categoryIcon(name, income: income),
+                          size: 16,
+                        ),
                         label: Text(name),
                         onPressed: () => category.text = name,
                       ),
