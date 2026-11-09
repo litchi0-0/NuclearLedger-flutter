@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
+import 'backend.dart';
 import 'ledger.dart';
 import 'ledger_theme.dart';
 import 'spending_analysis.dart';
@@ -37,9 +38,15 @@ Entry? decodeWalnutDraft(Object? raw) {
 }
 
 class WalnutChat extends StatefulWidget {
-  const WalnutChat({super.key, required this.stage, required this.entries});
+  const WalnutChat({
+    super.key,
+    required this.stage,
+    required this.entries,
+    this.backend,
+  });
   final WalnutStage stage;
   final List<Entry> entries;
+  final LedgerBackend? backend;
 
   @override
   State<WalnutChat> createState() => _WalnutChatState();
@@ -55,6 +62,69 @@ class _WalnutChatState extends State<WalnutChat> {
   final turns = <({WalnutTurn message, Entry? draft, String? summary})>[];
   bool sending = false;
   String? error;
+  String? historyError;
+  bool loadingHistory = false;
+  bool moreHistory = true;
+  int? before;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.backend != null) loadHistory();
+  }
+
+  Future<void> loadHistory() async {
+    final api = widget.backend;
+    if (api == null || loadingHistory || !moreHistory || sending) return;
+    setState(() {
+      loadingHistory = true;
+      historyError = null;
+    });
+    try {
+      final page = await api.walnutHistory(before: before);
+      if (!mounted) return;
+      setState(() {
+        turns.insertAll(0, [
+          for (final row in page.reversed) ...[
+            (
+              message: (role: 'user', content: row.question),
+              draft: null,
+              summary: null,
+            ),
+            (
+              message: (role: 'assistant', content: row.reply),
+              draft: null,
+              summary: row.summary,
+            ),
+          ],
+        ]);
+        if (page.isNotEmpty) before = page.last.id;
+        moreHistory = page.length == 50;
+      });
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          historyError = e is ApiError && e.expired ? e.message : '聊天记录加载失败';
+        });
+      }
+    } finally {
+      if (mounted) setState(() => loadingHistory = false);
+    }
+  }
+
+  Future<void> persist(String question, String reply, String? summary) async {
+    try {
+      await widget.backend?.saveWalnutExchange(question, reply, summary);
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          error = e is ApiError && e.expired
+              ? '登录已失效，本轮对话未同步'
+              : '本轮对话未确认同步，请在重新进入聊天后核对';
+        });
+      }
+    }
+  }
 
   @override
   void dispose() {
@@ -65,13 +135,16 @@ class _WalnutChatState extends State<WalnutChat> {
 
   Future<void> send() async {
     final text = controller.text.trim();
-    if (sending || text.isEmpty) return;
+    if (sending || loadingHistory || text.isEmpty) return;
     final analyze = wantsSpendingAnalysis(text);
     final period = analyze ? spendingPeriod(text, DateTime.now()) : null;
     final report = period == null
         ? null
         : SpendingAnalysis(period, widget.entries);
     if (analyze && (report == null || report.totalCents == 0)) {
+      final reply = report == null
+          ? '想看哪个时间段？试试说「分析今年消费」「分析上个月支出」或「分析2026年10月消费」。'
+          : '${report.label}在当前账本没有支出记录，暂时算不了占比。';
       setState(() {
         error = null;
         turns.add((
@@ -80,17 +153,15 @@ class _WalnutChatState extends State<WalnutChat> {
           summary: null,
         ));
         turns.add((
-          message: (
-            role: 'assistant',
-            content: report == null
-                ? '想看哪个时间段？试试说「分析今年消费」「分析上个月支出」或「分析2026年10月消费」。'
-                : '${report.label}在当前账本没有支出记录，暂时算不了占比。',
-          ),
+          message: (role: 'assistant', content: reply),
           draft: null,
           summary: null,
         ));
         controller.clear();
+        sending = true;
       });
+      await persist(text, reply, null);
+      if (mounted) setState(() => sending = false);
       return;
     }
     final history = turns
@@ -145,6 +216,12 @@ class _WalnutChatState extends State<WalnutChat> {
           summary: report?.display,
         )),
       );
+      final archivedSummary =
+          report?.display ??
+          (draft == null
+              ? null
+              : '当时识别的草稿：${draft.income ? '收入' : '支出'} ${money(draft.cents)} · ${draft.category} · ${dayLabel(draft.date)}');
+      await persist(text, reply, archivedSummary);
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -160,80 +237,100 @@ class _WalnutChatState extends State<WalnutChat> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('和核桃聊天')),
-    body: SafeArea(
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 650),
-          child: Column(
-            children: [
-              Expanded(
-                child: ListView(
-                  reverse: true,
-                  padding: const EdgeInsets.all(16),
-                  children: [
-                    if (sending)
-                      const Padding(
-                        padding: EdgeInsets.all(12),
-                        child: Text(
-                          '核桃正在想…',
-                          style: TextStyle(color: ledgerMuted),
+  Widget build(BuildContext context) => PopScope(
+    canPop: !sending,
+    child: Scaffold(
+      appBar: AppBar(title: const Text('和核桃聊天')),
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 650),
+            child: Column(
+              children: [
+                Expanded(
+                  child: ListView(
+                    reverse: true,
+                    padding: const EdgeInsets.all(16),
+                    children: [
+                      if (sending)
+                        const Padding(
+                          padding: EdgeInsets.all(12),
+                          child: Text(
+                            '核桃正在想…',
+                            style: TextStyle(color: ledgerMuted),
+                          ),
                         ),
-                      ),
-                    for (final turn in turns.reversed)
-                      _bubble(
-                        turn.message.content,
-                        user: turn.message.role == 'user',
-                        draft: turn.draft,
-                        summary: turn.summary,
-                      ),
-                    _bubble('你好呀，我是核桃！可以说「午饭花了 18 元」记账，也可以问「帮我分析这个月的消费」。'),
-                  ],
+                      for (final turn in turns.reversed)
+                        _bubble(
+                          turn.message.content,
+                          user: turn.message.role == 'user',
+                          draft: turn.draft,
+                          summary: turn.summary,
+                        ),
+                      if (loadingHistory)
+                        const Center(
+                          child: Padding(
+                            padding: EdgeInsets.all(12),
+                            child: Text('正在加载聊天记录…'),
+                          ),
+                        )
+                      else if (widget.backend != null && moreHistory)
+                        TextButton(
+                          onPressed: sending ? null : loadHistory,
+                          child: Text(historyError ?? '加载更早的对话'),
+                        ),
+                      _bubble('你好呀，我是核桃！可以说「午饭花了 18 元」记账，也可以问「帮我分析这个月的消费」。'),
+                    ],
+                  ),
                 ),
-              ),
-              if (error case final message?)
+                if (error case final message?)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Text(
+                      message,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
+                  ),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: Text(
-                    message,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
-                    ),
+                    widget.backend == null
+                        ? '未登录，聊天不会保存。消息和消费汇总会发给 AI 服务。'
+                        : '对话保存到当前账号。消息和消费汇总会发给 AI 服务。',
+                    style: const TextStyle(color: ledgerMuted, fontSize: 12),
                   ),
                 ),
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 16),
-                child: Text(
-                  '消息和消费汇总会发送到 AI 服务；账单需核对后保存。',
-                  style: TextStyle(color: ledgerMuted, fontSize: 12),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 12, 8),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: controller,
-                        maxLength: 300,
-                        decoration: const InputDecoration(
-                          hintText: '发消息给核桃',
-                          counterText: '',
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 12, 8),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: controller,
+                          maxLength: 300,
+                          decoration: const InputDecoration(
+                            hintText: '发消息给核桃',
+                            counterText: '',
+                          ),
+                          textInputAction: TextInputAction.send,
+                          onSubmitted: (_) => send(),
                         ),
-                        textInputAction: TextInputAction.send,
-                        onSubmitted: (_) => send(),
                       ),
-                    ),
-                    IconButton(
-                      tooltip: '发送消息',
-                      onPressed: sending ? null : send,
-                      icon: const Icon(Icons.send_rounded, color: ledgerGreen),
-                    ),
-                  ],
+                      IconButton(
+                        tooltip: '发送消息',
+                        onPressed: sending || loadingHistory ? null : send,
+                        icon: const Icon(
+                          Icons.send_rounded,
+                          color: ledgerGreen,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

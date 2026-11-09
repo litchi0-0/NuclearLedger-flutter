@@ -54,10 +54,14 @@ class LedgerBackend {
     String path, {
     Map<String, Object>? body,
     bool auth = true,
+    Map<String, String>? query,
   }) async {
     final request = http.Request(
       method,
-      base.replace(path: '${base.path.replaceFirst(RegExp(r'/+$'), '')}/$path'),
+      base.replace(
+        path: '${base.path.replaceFirst(RegExp(r'/+$'), '')}/$path',
+        queryParameters: query,
+      ),
     );
     request.followRedirects = false;
     request.headers['X-App-Key'] = appKey;
@@ -114,6 +118,38 @@ class LedgerBackend {
     final token = data is Map ? data['token'] : null;
     if (token is! String || token.isEmpty) throw const ApiError('登录响应缺少令牌');
     _token = token;
+  }
+
+  Future<List<({int id, String question, String reply, String? summary})>>
+  walnutHistory({int? before}) async => [
+    for (final row in await _request(
+      'GET',
+      'walnut/history',
+      query: before == null ? null : {'before': '$before'},
+    ) as List)
+      (
+        id: row['id'] as int,
+        question: row['question'] as String,
+        reply: row['reply'] as String,
+        summary: row['summary'] as String?,
+      ),
+  ];
+
+  Future<void> saveWalnutExchange(
+    String question,
+    String reply,
+    String? summary,
+  ) async {
+    await _request(
+      'POST',
+      'walnut/history',
+      body: {
+        'question': question,
+        'reply': reply,
+        if (summary != null)
+          'summary': String.fromCharCodes(summary.runes.take(700)),
+      },
+    );
   }
 
   Future<List<Entry>> entries() async => [

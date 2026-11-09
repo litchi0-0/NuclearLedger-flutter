@@ -431,6 +431,7 @@ class _LedgerHomeState extends State<LedgerHome> with WidgetsBindingObserver {
       MaterialPageRoute(
         builder: (_) => WalnutChat(
           stage: walnut.stage,
+          backend: backend,
           entries: List.unmodifiable(entries),
         ),
       ),
