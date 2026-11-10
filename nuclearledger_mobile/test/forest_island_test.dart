@@ -88,6 +88,20 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('120 金币'), findsOneWidget);
+    expect(find.text('松鼠岛 · 已建成 0/3'), findsOneWidget);
+    expect(find.byKey(const ValueKey('built-berry')), findsNothing);
+    final viewer = find.byType(InteractiveViewer);
+    final camera = tester
+        .widget<InteractiveViewer>(viewer)
+        .transformationController!;
+    await tester.drag(viewer, const Offset(-110, -25));
+    await tester.pumpAndSettle();
+    expect(camera.value.getTranslation().x, lessThan(0));
+    await tester.ensureVisible(find.text('回起点'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('回起点'));
+    await tester.pumpAndSettle();
+    expect(camera.value.getTranslation().x, closeTo(-12, 1));
     final build = find.text('建造 · 60 金币');
     await tester.scrollUntilVisible(build, 200);
     await tester.pumpAndSettle();
@@ -97,6 +111,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('60 金币'), findsOneWidget);
     expect(find.text('每分钟 +2'), findsOneWidget);
+    expect(find.text('松鼠岛 · 已建成 1/3'), findsOneWidget);
+    expect(find.byKey(const ValueKey('built-berry')), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
