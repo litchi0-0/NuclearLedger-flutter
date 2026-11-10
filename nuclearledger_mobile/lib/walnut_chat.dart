@@ -195,13 +195,19 @@ class _WalnutChatState extends State<WalnutChat> {
     final period = analyze
         ? spendingPeriod(dailyBudget ? '本月' : query, now)
         : null;
-    final history = turns
-        .where((turn) => turn.summary == null)
-        .toList()
-        .reversed
-        .take(8)
-        .toList()
-        .reversed;
+    // Draft and report exchanges stay in the visible transcript, but are
+    // not examples for extracting another transaction from a new message.
+    bool ledgerResult(int index) =>
+        turns[index].drafts.isNotEmpty || turns[index].summary != null;
+    final history = [
+      for (var i = 0; i < turns.length; i++)
+        if (!ledgerResult(i) &&
+            !(turns[i].message.role == 'user' &&
+                i + 1 < turns.length &&
+                turns[i + 1].message.role == 'assistant' &&
+                ledgerResult(i + 1)))
+          turns[i],
+    ].reversed.take(8).toList().reversed;
     setState(() {
       sending = true;
       error = null;

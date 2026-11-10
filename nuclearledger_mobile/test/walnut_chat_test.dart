@@ -81,6 +81,51 @@ void main() {
     }, () => mock);
   });
 
+  testWidgets('保存后继续记账，不把上一笔送回模型', (tester) async {
+    final sent = <Map<String, dynamic>>[];
+    final mock = MockClient((request) async {
+      sent.add(jsonDecode(request.body) as Map<String, dynamic>);
+      return http.Response(
+        jsonEncode({
+          'reply': '请核对',
+          'draft': {
+            'type': 'expense',
+            'cents': sent.length * 100,
+            'category': '餐饮',
+            'date': '2026-11-09',
+          },
+        }),
+        200,
+        headers: {'content-type': 'application/json; charset=utf-8'},
+      );
+    });
+    await http.runWithClient(() async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: WalnutChat(
+            stage: WalnutStage.seed,
+            readEntries: () async => [],
+            onReviewDraft: (_) async => true,
+          ),
+        ),
+      );
+      Future<void> ask(String text) async {
+        await tester.enterText(find.byType(TextField), text);
+        await tester.tap(find.byTooltip('发送消息'));
+        await tester.pumpAndSettle();
+      }
+
+      await ask('早餐花了1元');
+      await tester.tap(find.text('核对账单'));
+      await tester.pumpAndSettle();
+      await ask('午餐花了2元');
+      expect(sent.last['message'], '午餐花了2元');
+      expect(sent.last['history'], isEmpty);
+      expect(find.text('已保存到账本'), findsOneWidget);
+      expect(find.text('核对账单'), findsOneWidget);
+    }, () => mock);
+  });
+
   testWidgets('两笔草稿可以分别核对，第一笔保存后第二笔仍可操作', (tester) async {
     final reviewed = <int>[];
     final client = MockClient((request) async {
