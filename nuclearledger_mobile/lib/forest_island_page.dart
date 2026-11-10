@@ -1,6 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'forest_island_state.dart';
@@ -21,10 +23,22 @@ class _ForestIslandPageState extends State<ForestIslandPage>
   String? error;
   int seconds = 0;
   bool active = true;
+  final rotateOnMobile =
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS);
 
   @override
   void initState() {
     super.initState();
+    if (rotateOnMobile) {
+      unawaited(
+        SystemChrome.setPreferredOrientations(const [
+          DeviceOrientation.landscapeLeft,
+          DeviceOrientation.landscapeRight,
+        ]),
+      );
+    }
     WidgetsBinding.instance.addObserver(this);
     game.addListener(refresh);
     motion = AnimationController(
@@ -93,6 +107,9 @@ class _ForestIslandPageState extends State<ForestIslandPage>
 
   @override
   void dispose() {
+    if (rotateOnMobile) {
+      unawaited(SystemChrome.setPreferredOrientations(const []));
+    }
     timer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     game.removeListener(refresh);
@@ -109,7 +126,11 @@ class _ForestIslandPageState extends State<ForestIslandPage>
       backgroundColor: const Color(0xffedf3e9),
       appBar: AppBar(
         backgroundColor: const Color(0xffedf3e9),
-        title: const Text('森林小岛'),
+        title: Text(
+          island == null
+              ? '松鼠岛'
+              : '松鼠岛 · 已建成 ${IslandFacility.values.where((facility) => island.level(facility) > 0).length}/${IslandFacility.values.length}',
+        ),
         actions: [
           IconButton(
             tooltip: '小岛玩法',
@@ -119,7 +140,7 @@ class _ForestIslandPageState extends State<ForestIslandPage>
               builder: (context) => AlertDialog(
                 title: const Text('慢慢来，小岛一直在'),
                 content: const Text(
-                  '拖动地图探索松鼠岛，捏合放大，也可用地图下方的按钮找到各块用地。建造后，设施会出现在对应的位置。\n\n'
+                  '用地图右下角的按钮缩放、返回全岛总览或定位设施。放大后可拖动探索。点「建造」打开设施面板。\n\n'
                   '初始每分钟 1 金币，设施升级可永久提速。离开后最多累计 8 小时，回来自动存入。\n\n'
                   '金币只是游戏道具，不会进入收支统计。无需喂食，没有惩罚。小岛进度保存在当前设备，不随账号同步。',
                 ),
@@ -134,6 +155,43 @@ class _ForestIslandPageState extends State<ForestIslandPage>
           ),
         ],
       ),
+      endDrawer: island == null
+          ? null
+          : Drawer(
+              child: SafeArea(
+                child: Column(
+                  children: [
+                    ListTile(
+                      title: const Text('建造与升级'),
+                      subtitle: Text(
+                        '${island.coins} 金币 · 每分钟 +${island.rate}',
+                      ),
+                      trailing: Builder(
+                        builder: (context) => IconButton(
+                          tooltip: '关闭建造面板',
+                          onPressed: Scaffold.of(context).closeEndDrawer,
+                          icon: const Icon(Icons.close),
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      child: ListView(
+                        padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                        children: [
+                          if (error != null)
+                            TextButton(
+                              onPressed: game.busy ? null : () => save(),
+                              child: Text(error!),
+                            ),
+                          for (final facility in IslandFacility.values)
+                            _facilityTile(island, facility),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
       body: SafeArea(
         child: island == null
             ? Center(
@@ -141,65 +199,62 @@ class _ForestIslandPageState extends State<ForestIslandPage>
                     ? const CircularProgressIndicator()
                     : TextButton(onPressed: load, child: Text('$error · 重试')),
               )
-            : Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 800),
-                  child: ListView(
-                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 32),
-                    children: [
-                      Text(
-                        '把日子记好，也让生活慢慢长大。',
-                        style: Theme.of(context).textTheme.bodyMedium,
-                      ),
-                      const SizedBox(height: 16),
-                      Wrap(
-                        spacing: 16,
-                        runSpacing: 8,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          Text(
-                            '${island.coins} 金币',
-                            style: const TextStyle(
-                              fontSize: 28,
-                              fontWeight: FontWeight.w800,
-                              color: Color(0xff315743),
+            : Padding(
+                padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
+                child: Column(
+                  children: [
+                    Expanded(
+                      child: ForestIslandMap(island: island, motion: motion),
+                    ),
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        const Icon(Icons.toll, color: Color(0xff8b6025)),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '${island.coins} 金币',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              Text('每分钟 +${island.rate}'),
+                            ],
+                          ),
+                        ),
+                        if (game.welcomeCoins > 0 || error != null)
+                          IconButton(
+                            tooltip: error ?? '离线收益 +${game.welcomeCoins} 金币',
+                            icon: Icon(
+                              error == null
+                                  ? Icons.inbox_outlined
+                                  : Icons.refresh,
                             ),
+                            onPressed: error != null
+                                ? () => save()
+                                : () {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text(
+                                          '离线收益 +${game.welcomeCoins} 金币，已到账',
+                                        ),
+                                      ),
+                                    );
+                                  },
                           ),
-                          Text('每分钟 +${island.rate}'),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      ForestIslandMap(island: island, motion: motion),
-                      const SizedBox(height: 16),
-                      if (game.welcomeCoins > 0)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: Text(
-                            '欢迎回来！小松鼠攒下的 ${game.welcomeCoins} 金币已存入。',
+                        Builder(
+                          builder: (context) => FilledButton.icon(
+                            onPressed: Scaffold.of(context).openEndDrawer,
+                            icon: const Icon(Icons.construction),
+                            label: const Text('建造'),
                           ),
                         ),
-                      if (error != null)
-                        TextButton(
-                          onPressed: game.busy ? null : () => save(),
-                          child: Text(error!),
-                        ),
-                      Text(
-                        '给它添一点喜欢的东西',
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
-                      const SizedBox(height: 6),
-                      const Text('每次升级都会增加产速，不需要每天来照顾。'),
-                      const SizedBox(height: 12),
-                      for (final facility in IslandFacility.values)
-                        _facilityTile(island, facility),
-                      const SizedBox(height: 12),
-                      const Text(
-                        '金币只在小岛使用 · 离线收益上限 8 小时',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(fontSize: 12),
-                      ),
-                    ],
-                  ),
+                      ],
+                    ),
+                  ],
                 ),
               ),
       ),

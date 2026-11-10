@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:nuclearledger_mobile/forest_island_page.dart';
 import 'package:nuclearledger_mobile/forest_island_state.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -102,8 +103,19 @@ void main() {
     again.dispose();
   });
 
-  testWidgets('320宽屏幕可以建造并显示新产速，大字号不溢出', (tester) async {
-    await tester.binding.setSurfaceSize(const Size(320, 740));
+  testWidgets('短横屏大字号下可缩放地图并通过建造面板购买', (tester) async {
+    final orientations = <List<Object?>>[];
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'SystemChrome.setPreferredOrientations') {
+        orientations.add(List<Object?>.from(call.arguments as List));
+      }
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+    await tester.binding.setSurfaceSize(const Size(740, 320));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
       MaterialApp(
@@ -118,6 +130,10 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    expect(orientations.single, [
+      'DeviceOrientation.landscapeLeft',
+      'DeviceOrientation.landscapeRight',
+    ]);
     expect(find.text('120 金币'), findsOneWidget);
     expect(find.text('松鼠岛 · 已建成 0/6'), findsOneWidget);
     expect(find.byKey(const ValueKey('built-berry')), findsNothing);
@@ -126,20 +142,29 @@ void main() {
     final camera = tester
         .widget<InteractiveViewer>(viewer)
         .transformationController!;
+    expect(camera.value.getMaxScaleOnAxis(), 1);
+    await tester.tap(find.byTooltip('放大地图'));
+    await tester.pumpAndSettle();
+    expect(camera.value.getMaxScaleOnAxis(), closeTo(1.4, 0.01));
+    final previousX = camera.value.getTranslation().x;
     await tester.drag(viewer, const Offset(-110, -25));
     await tester.pumpAndSettle();
-    expect(camera.value.getTranslation().x, lessThan(0));
-    await tester.ensureVisible(find.text('回起点'));
+    expect(camera.value.getTranslation().x, lessThan(previousX));
+    await tester.tap(find.byTooltip('缩小地图'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('回起点'));
+    expect(camera.value.getMaxScaleOnAxis(), closeTo(1, 0.01));
+    await tester.tap(find.byTooltip('全岛总览'));
     await tester.pumpAndSettle();
-    expect(camera.value.getTranslation().x, closeTo(-12, 1));
+    expect(camera.value.getTranslation().x, 0);
+    expect(find.text('建造 · 60 金币'), findsNothing);
+    await tester.tap(find.text('建造'));
+    await tester.pumpAndSettle();
     final build = find.text('建造 · 60 金币');
     await tester.scrollUntilVisible(build, 200);
     await tester.pumpAndSettle();
     await tester.tap(build);
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('每分钟 +2'), -200);
+    await tester.tap(find.byTooltip('关闭建造面板'));
     await tester.pumpAndSettle();
     expect(find.text('60 金币'), findsOneWidget);
     expect(find.text('每分钟 +2'), findsOneWidget);
@@ -148,8 +173,13 @@ void main() {
     expect(find.text('Lv.1 · 初建'), findsOneWidget);
     expect(find.text('浆果花园用地'), findsNothing);
     expect(tester.takeException(), isNull);
+    await tester.binding.setSurfaceSize(const Size(320, 740));
+    await tester.pumpAndSettle();
+    expect(find.text('建造'), findsOneWidget);
+    expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
+    expect(orientations.last, isEmpty);
   });
 
   test('设施满级后不能继续购买，非法存档不会被覆盖', () async {
