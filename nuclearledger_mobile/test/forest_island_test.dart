@@ -117,6 +117,11 @@ void main() {
     );
     await tester.binding.setSurfaceSize(const Size(740, 320));
     addTearDown(() => tester.binding.setSurfaceSize(null));
+    final prefs = SharedPreferencesAsync();
+    await prefs.setString(
+      ForestIslandStore.storageKey,
+      '{"units":21600000,"updatedAt":"${DateTime.now().toIso8601String()}","levels":[0,0,0]}',
+    );
     await tester.pumpWidget(
       MaterialApp(
         builder: (context, child) => MediaQuery(
@@ -134,7 +139,7 @@ void main() {
       'DeviceOrientation.landscapeLeft',
       'DeviceOrientation.landscapeRight',
     ]);
-    expect(find.text('120 金币'), findsOneWidget);
+    expect(find.text('360 金币'), findsOneWidget);
     expect(find.text('松鼠岛 · 已建成 0/6'), findsOneWidget);
     expect(find.byKey(const ValueKey('built-berry')), findsNothing);
     expect(find.text('浆果花园用地'), findsOneWidget);
@@ -142,20 +147,26 @@ void main() {
     final camera = tester
         .widget<InteractiveViewer>(viewer)
         .transformationController!;
-    expect(camera.value.getMaxScaleOnAxis(), 1);
+    expect(camera.value.getMaxScaleOnAxis(), closeTo(1.65, 0.01));
     await tester.tap(find.byTooltip('放大地图'));
     await tester.pumpAndSettle();
-    expect(camera.value.getMaxScaleOnAxis(), closeTo(1.4, 0.01));
+    expect(camera.value.getMaxScaleOnAxis(), closeTo(2.31, 0.01));
     final previousX = camera.value.getTranslation().x;
     await tester.drag(viewer, const Offset(-110, -25));
     await tester.pumpAndSettle();
     expect(camera.value.getTranslation().x, lessThan(previousX));
     await tester.tap(find.byTooltip('缩小地图'));
     await tester.pumpAndSettle();
-    expect(camera.value.getMaxScaleOnAxis(), closeTo(1, 0.01));
+    expect(camera.value.getMaxScaleOnAxis(), closeTo(1.65, 0.01));
     await tester.tap(find.byTooltip('全岛总览'));
     await tester.pumpAndSettle();
     expect(camera.value.getTranslation().x, 0);
+    expect(camera.value.getTranslation().y, lessThan(0));
+    await tester.drag(viewer, const Offset(0, 115));
+    await tester.pumpAndSettle();
+    expect(camera.value.getTranslation().y, closeTo(0, 1));
+    await tester.tap(find.byTooltip('全岛总览'));
+    await tester.pumpAndSettle();
     expect(find.text('建造 · 60 金币'), findsNothing);
     await tester.tap(find.text('建造'));
     await tester.pumpAndSettle();
@@ -166,12 +177,24 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('关闭建造面板'));
     await tester.pumpAndSettle();
-    expect(find.text('60 金币'), findsOneWidget);
+    expect(find.text('300 金币'), findsOneWidget);
     expect(find.text('每分钟 +2'), findsOneWidget);
     expect(find.text('松鼠岛 · 已建成 1/6'), findsOneWidget);
     expect(find.byKey(const ValueKey('built-berry')), findsOneWidget);
     expect(find.text('Lv.1 · 初建'), findsOneWidget);
     expect(find.text('浆果花园用地'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('built-berry')));
+    await tester.pumpAndSettle();
+    expect(find.text('升级 · 240'), findsOneWidget);
+    await tester.tap(find.text('详情'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('当前贡献：每分钟 +1 金币'), findsOneWidget);
+    await tester.tap(find.text('关闭'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('升级 · 240'));
+    await tester.pumpAndSettle();
+    expect(find.text('Lv.2 · 初建'), findsOneWidget);
+    expect(find.text('60 金币'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.binding.setSurfaceSize(const Size(320, 740));
     await tester.pumpAndSettle();

@@ -9,28 +9,39 @@ class ForestIslandMap extends StatefulWidget {
     super.key,
     required this.island,
     required this.motion,
+    required this.onDetails,
+    required this.onUpgrade,
+    required this.busy,
   });
 
   final ForestIsland island;
   final Animation<double> motion;
+  final ValueChanged<IslandFacility> onDetails;
+  final ValueChanged<IslandFacility> onUpgrade;
+  final bool busy;
 
   @override
   State<ForestIslandMap> createState() => _ForestIslandMapState();
 }
 
 class _ForestIslandMapState extends State<ForestIslandMap> {
-  static const world = Size(1200, 800);
-  static const start = Offset(160, 202);
+  static const world = Size(2200, 1466);
+  static const start = Offset(660, 522);
   static const plots = {
-    IslandFacility.berry: Offset(176, 302),
-    IslandFacility.nest: Offset(946, 240),
-    IslandFacility.pond: Offset(850, 615),
-    IslandFacility.mill: Offset(473, 260),
-    IslandFacility.storehouse: Offset(460, 600),
-    IslandFacility.observatory: Offset(1030, 437),
+    IslandFacility.berry: Offset(676, 622),
+    IslandFacility.nest: Offset(1446, 560),
+    IslandFacility.pond: Offset(1350, 935),
+    IslandFacility.mill: Offset(973, 580),
+    IslandFacility.storehouse: Offset(960, 920),
+    IslandFacility.observatory: Offset(1530, 757),
   };
   static const assetRoot = 'assets/forest_island';
   final camera = TransformationController();
+  IslandFacility? selected;
+  Size? lastViewport;
+
+  double fit(Size viewport) =>
+      math.max(viewport.width / world.width, viewport.height / world.height);
 
   @override
   void dispose() {
@@ -38,16 +49,8 @@ class _ForestIslandMapState extends State<ForestIslandMap> {
     super.dispose();
   }
 
-  void lookAt(Offset target, Size viewport) {
-    final fit = math.min(
-      viewport.width / world.width,
-      viewport.height / world.height,
-    );
-    final inset = Offset(
-      (viewport.width - world.width * fit) / 2,
-      (viewport.height - world.height * fit) / 2,
-    );
-    moveCamera(viewport, inset + target * fit, 3.5);
+  void lookAt(Offset target, Size viewport, [double scale = 2]) {
+    moveCamera(viewport, target * fit(viewport), scale);
   }
 
   void zoom(Size viewport, double factor) {
@@ -58,15 +61,15 @@ class _ForestIslandMapState extends State<ForestIslandMap> {
   void moveCamera(Size viewport, Offset target, double scale) {
     final center = viewport.center(Offset.zero);
     final left = (center.dx - target.dx * scale).clamp(
-      viewport.width * (1 - scale),
+      math.min(0.0, viewport.width - world.width * fit(viewport) * scale),
       0.0,
     );
     final top = (center.dy - target.dy * scale).clamp(
-      viewport.height * (1 - scale),
+      math.min(0.0, viewport.height - world.height * fit(viewport) * scale),
       0.0,
     );
     camera.value = Matrix4.diagonal3Values(scale, scale, 1)
-      ..setTranslationRaw(left, top, 0);
+      ..setTranslationRaw(left.toDouble(), top.toDouble(), 0);
   }
 
   Widget building(IslandFacility facility) {
@@ -112,165 +115,244 @@ class _ForestIslandMapState extends State<ForestIslandMap> {
     );
   }
 
+  Widget buildingActions(IslandFacility facility) {
+    final level = widget.island.level(facility);
+    final maxed = level >= facility.maxLevel;
+    final cost = widget.island.cost(facility);
+    return Material(
+      elevation: 5,
+      color: const Color(0xfff9edcc),
+      borderRadius: BorderRadius.circular(10),
+      child: Wrap(
+        alignment: WrapAlignment.center,
+        children: [
+          TextButton(
+            onPressed: () => widget.onDetails(facility),
+            child: const Text('详情'),
+          ),
+          TextButton(
+            onPressed: widget.busy || maxed || widget.island.coins < cost
+                ? null
+                : () => widget.onUpgrade(facility),
+            child: Text(maxed ? '已满级' : '升级 · $cost'),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final built = plots.keys
         .where((facility) => widget.island.level(facility) > 0)
         .toSet();
     final stops = [
-      if (built.isEmpty) const Offset(245, 265),
+      if (built.isEmpty) const Offset(745, 585),
       for (final facility in built) plots[facility]! + const Offset(0, 62),
     ];
     return LayoutBuilder(
       builder: (context, constraints) {
         final viewport = constraints.biggest;
-        return ClipRRect(
-          borderRadius: BorderRadius.circular(14),
-          child: ColoredBox(
-            color: const Color(0xff233629),
-            child: Stack(
-              children: [
-                Positioned.fill(
-                  child: InteractiveViewer(
-                    transformationController: camera,
-                    minScale: 1,
-                    maxScale: 5,
-                    child: SizedBox.fromSize(
-                      size: viewport,
-                      child: FittedBox(
-                        fit: BoxFit.contain,
-                        child: SizedBox.fromSize(
-                          size: world,
-                          child: Stack(
-                            children: [
-                              Positioned.fill(
+        final sceneScale = fit(viewport);
+        final safe = MediaQuery.paddingOf(context);
+        if (lastViewport != viewport && !viewport.isEmpty) {
+          lastViewport = viewport;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted && lastViewport == viewport) {
+              lookAt(const Offset(1100, 690), viewport, 1.65);
+            }
+          });
+        }
+        return ColoredBox(
+          color: const Color(0xff233629),
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: InteractiveViewer(
+                  transformationController: camera,
+                  constrained: false,
+                  alignment: Alignment.topLeft,
+                  minScale: 1,
+                  maxScale: 5,
+                  child: SizedBox.fromSize(
+                    size: Size(
+                      world.width * sceneScale,
+                      world.height * sceneScale,
+                    ),
+                    child: FittedBox(
+                      fit: BoxFit.contain,
+                      child: SizedBox.fromSize(
+                        size: world,
+                        child: Stack(
+                          children: [
+                            Positioned.fill(
+                              child: GestureDetector(
+                                onTap: () => setState(() => selected = null),
                                 child: Image.asset(
                                   '$assetRoot/ground.webp',
                                   fit: BoxFit.fill,
+                                  filterQuality: FilterQuality.medium,
                                   excludeFromSemantics: true,
                                 ),
                               ),
-                              for (final entry in plots.entries)
-                                Positioned(
-                                  left: entry.value.dx - 95,
-                                  top: entry.value.dy - 135,
-                                  width: 190,
-                                  height: 155,
-                                  child: built.contains(entry.key)
-                                      ? building(entry.key)
-                                      : Stack(
-                                          alignment: Alignment.bottomCenter,
-                                          children: [
-                                            Positioned.fill(
-                                              child: Image.asset(
-                                                '$assetRoot/plot.webp',
-                                                excludeFromSemantics: true,
-                                              ),
-                                            ),
-                                            DecoratedBox(
-                                              decoration: BoxDecoration(
-                                                color: const Color(0xfff9edcc),
-                                                borderRadius:
-                                                    BorderRadius.circular(8),
-                                              ),
-                                              child: Padding(
-                                                padding: const EdgeInsets.all(
-                                                  6,
-                                                ),
-                                                child: Text(
-                                                  '${entry.key.label}用地',
-                                                ),
-                                              ),
-                                            ),
-                                          ],
+                            ),
+                            for (final entry in plots.entries)
+                              Positioned(
+                                left: entry.value.dx - 95,
+                                top: entry.value.dy - 135,
+                                width: 190,
+                                height: 155,
+                                child: built.contains(entry.key)
+                                    ? Semantics(
+                                        button: true,
+                                        child: GestureDetector(
+                                          behavior: HitTestBehavior.opaque,
+                                          onTap: () => setState(
+                                            () => selected = entry.key,
+                                          ),
+                                          child: building(entry.key),
                                         ),
-                                ),
-                              AnimatedBuilder(
-                                animation: widget.motion,
-                                child: Image.asset(
-                                  '$assetRoot/squirrel.webp',
-                                  width: 72,
-                                  height: 72,
-                                  semanticLabel: '小松鼠',
-                                ),
-                                builder: (context, child) {
-                                  final phase =
-                                      (widget.motion.value * stops.length) % 1;
-                                  final angle = phase * math.pi * 2;
-                                  final stop =
-                                      (widget.motion.value * stops.length)
-                                          .floor() %
-                                      stops.length;
-                                  final destination = stops[stop];
-                                  final travel = (1 - math.cos(angle)) / 2;
-                                  final anchor = Offset.lerp(
-                                    start,
-                                    destination,
-                                    travel,
-                                  )!;
-                                  return Positioned(
-                                    left: anchor.dx - 36,
-                                    top:
-                                        anchor.dy -
-                                        63 +
-                                        math.sin(angle * 20) * 2,
-                                    child: Transform.flip(
-                                      flipX: phase > .5,
-                                      child: child,
-                                    ),
-                                  );
-                                },
+                                      )
+                                    : Stack(
+                                        alignment: Alignment.bottomCenter,
+                                        children: [
+                                          Positioned.fill(
+                                            child: Image.asset(
+                                              '$assetRoot/plot.webp',
+                                              excludeFromSemantics: true,
+                                            ),
+                                          ),
+                                          DecoratedBox(
+                                            decoration: BoxDecoration(
+                                              color: const Color(0xfff9edcc),
+                                              borderRadius:
+                                                  BorderRadius.circular(8),
+                                            ),
+                                            child: Padding(
+                                              padding: const EdgeInsets.all(6),
+                                              child: Text(
+                                                '${entry.key.label}用地',
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
                               ),
-                            ],
-                          ),
+                            AnimatedBuilder(
+                              animation: widget.motion,
+                              child: Image.asset(
+                                '$assetRoot/squirrel.webp',
+                                width: 72,
+                                height: 72,
+                                semanticLabel: '小松鼠',
+                              ),
+                              builder: (context, child) {
+                                final phase =
+                                    (widget.motion.value * stops.length) % 1;
+                                final angle = phase * math.pi * 2;
+                                final stop =
+                                    (widget.motion.value * stops.length)
+                                        .floor() %
+                                    stops.length;
+                                final destination = stops[stop];
+                                final travel = (1 - math.cos(angle)) / 2;
+                                final anchor = Offset.lerp(
+                                  start,
+                                  destination,
+                                  travel,
+                                )!;
+                                return Positioned(
+                                  left: anchor.dx - 36,
+                                  top:
+                                      anchor.dy - 63 + math.sin(angle * 20) * 2,
+                                  child: Transform.flip(
+                                    flipX: phase > .5,
+                                    child: child,
+                                  ),
+                                );
+                              },
+                            ),
+                          ],
                         ),
                       ),
                     ),
                   ),
                 ),
-                Positioned(
-                  right: 8,
-                  bottom: 8,
-                  child: Material(
-                    color: const Color(0xfff9edcc),
-                    borderRadius: BorderRadius.circular(12),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        IconButton(
-                          tooltip: '缩小地图',
-                          onPressed: () => zoom(viewport, 1 / 1.4),
-                          icon: const Icon(Icons.remove),
-                        ),
-                        IconButton(
-                          tooltip: '放大地图',
-                          onPressed: () => zoom(viewport, 1.4),
-                          icon: const Icon(Icons.add),
-                        ),
-                        IconButton(
-                          tooltip: '全岛总览',
-                          onPressed: () => camera.value = Matrix4.identity(),
-                          icon: const Icon(Icons.fit_screen),
-                        ),
-                        PopupMenuButton<IslandFacility>(
-                          tooltip: '定位建筑',
-                          icon: const Icon(Icons.place_outlined),
-                          onSelected: (facility) =>
-                              lookAt(plots[facility]!, viewport),
-                          itemBuilder: (_) => [
-                            for (final facility in plots.keys)
-                              PopupMenuItem(
-                                value: facility,
-                                child: Text(facility.label),
-                              ),
-                          ],
-                        ),
-                      ],
-                    ),
+              ),
+              Positioned(
+                right: safe.right + 8,
+                bottom: safe.bottom + 8,
+                child: Material(
+                  color: const Color(0xfff9edcc),
+                  borderRadius: BorderRadius.circular(12),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        tooltip: '缩小地图',
+                        onPressed: () => zoom(viewport, 1 / 1.4),
+                        icon: const Icon(Icons.remove),
+                      ),
+                      IconButton(
+                        tooltip: '放大地图',
+                        onPressed: () => zoom(viewport, 1.4),
+                        icon: const Icon(Icons.add),
+                      ),
+                      IconButton(
+                        tooltip: '全岛总览',
+                        onPressed: () =>
+                            lookAt(world.center(Offset.zero), viewport, 1),
+                        icon: const Icon(Icons.fit_screen),
+                      ),
+                      PopupMenuButton<IslandFacility>(
+                        tooltip: '定位建筑',
+                        icon: const Icon(Icons.place_outlined),
+                        onSelected: (facility) =>
+                            lookAt(plots[facility]!, viewport),
+                        itemBuilder: (_) => [
+                          for (final facility in plots.keys)
+                            PopupMenuItem(
+                              value: facility,
+                              child: Text(facility.label),
+                            ),
+                        ],
+                      ),
+                    ],
                   ),
                 ),
-              ],
-            ),
+              ),
+              if (selected case final facility?)
+                AnimatedBuilder(
+                  animation: camera,
+                  builder: (context, child) {
+                    final anchor = MatrixUtils.transformPoint(
+                      camera.value,
+                      (plots[facility]! - const Offset(0, 136)) * sceneScale,
+                    );
+                    final foot = MatrixUtils.transformPoint(
+                      camera.value,
+                      plots[facility]! * sceneScale,
+                    );
+                    if (foot.dx < 0 ||
+                        foot.dx > viewport.width ||
+                        foot.dy < 0 ||
+                        anchor.dy > viewport.height) {
+                      return const SizedBox.shrink();
+                    }
+                    final width = math.min(228.0, viewport.width);
+                    return Positioned(
+                      width: width,
+                      left: (anchor.dx - width / 2).clamp(
+                        0.0,
+                        viewport.width - width,
+                      ),
+                      top: math.max(safe.top + 54, anchor.dy - 56),
+                      child: child!,
+                    );
+                  },
+                  child: buildingActions(facility),
+                ),
+            ],
           ),
         );
       },

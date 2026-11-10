@@ -124,37 +124,6 @@ class _ForestIslandPageState extends State<ForestIslandPage>
     final island = game.island?.settle(DateTime.now());
     return Scaffold(
       backgroundColor: const Color(0xffedf3e9),
-      appBar: AppBar(
-        backgroundColor: const Color(0xffedf3e9),
-        title: Text(
-          island == null
-              ? '松鼠岛'
-              : '松鼠岛 · 已建成 ${IslandFacility.values.where((facility) => island.level(facility) > 0).length}/${IslandFacility.values.length}',
-        ),
-        actions: [
-          IconButton(
-            tooltip: '小岛玩法',
-            icon: const Icon(Icons.info_outline),
-            onPressed: () => showDialog<void>(
-              context: context,
-              builder: (context) => AlertDialog(
-                title: const Text('慢慢来，小岛一直在'),
-                content: const Text(
-                  '用地图右下角的按钮缩放、返回全岛总览或定位设施。放大后可拖动探索。点「建造」打开设施面板。\n\n'
-                  '初始每分钟 1 金币，设施升级可永久提速。离开后最多累计 8 小时，回来自动存入。\n\n'
-                  '金币只是游戏道具，不会进入收支统计。无需喂食，没有惩罚。小岛进度保存在当前设备，不随账号同步。',
-                ),
-                actions: [
-                  TextButton(
-                    onPressed: () => Navigator.pop(context),
-                    child: const Text('知道了'),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
       endDrawer: island == null
           ? null
           : Drawer(
@@ -192,58 +161,145 @@ class _ForestIslandPageState extends State<ForestIslandPage>
                 ),
               ),
             ),
-      body: SafeArea(
-        child: island == null
-            ? Center(
-                child: error == null
-                    ? const CircularProgressIndicator()
-                    : TextButton(onPressed: load, child: Text('$error · 重试')),
-              )
-            : Padding(
-                padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
-                child: Column(
-                  children: [
-                    Expanded(
-                      child: ForestIslandMap(island: island, motion: motion),
+      body: island == null
+          ? SafeArea(
+              child: Column(
+                children: [
+                  const Align(
+                    alignment: Alignment.centerLeft,
+                    child: BackButton(),
+                  ),
+                  Expanded(
+                    child: Center(
+                      child: error == null
+                          ? const CircularProgressIndicator()
+                          : TextButton(
+                              onPressed: load,
+                              child: Text('$error · 重试'),
+                            ),
                     ),
-                    const SizedBox(height: 4),
-                    Row(
+                  ),
+                ],
+              ),
+            )
+          : Stack(
+              fit: StackFit.expand,
+              children: [
+                ForestIslandMap(
+                  island: island,
+                  motion: motion,
+                  busy: game.busy,
+                  onUpgrade: (facility) => save(facility),
+                  onDetails: (facility) => showDetails(island, facility),
+                ),
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  top: 0,
+                  child: SafeArea(
+                    bottom: false,
+                    minimum: const EdgeInsets.symmetric(horizontal: 8),
+                    child: Row(
                       children: [
-                        const Icon(Icons.toll, color: Color(0xff8b6025)),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                '${island.coins} 金币',
+                        hud(const BackButton()),
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: hud(
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 8,
+                              ),
+                              child: Text(
+                                '松鼠岛 · 已建成 ${IslandFacility.values.where((facility) => island.level(facility) > 0).length}/${IslandFacility.values.length}',
+                                overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
                                   fontWeight: FontWeight.w800,
                                 ),
                               ),
-                              Text('每分钟 +${island.rate}'),
-                            ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        hud(
+                          IconButton(
+                            tooltip: '小岛玩法',
+                            icon: const Icon(Icons.info_outline),
+                            onPressed: () => showDialog<void>(
+                              context: context,
+                              builder: (context) => AlertDialog(
+                                title: const Text('慢慢来，小岛一直在'),
+                                content: const Text(
+                                  '用地图右下角的按钮缩放、返回全岛总览或定位设施。放大后可拖动探索。点「建造」打开设施面板。\n\n'
+                                  '初始每分钟 1 金币，设施升级可永久提速。离开后最多累计 8 小时，回来自动存入。\n\n'
+                                  '金币只是游戏道具，不会进入收支统计。无需喂食，没有惩罚。小岛进度保存在当前设备，不随账号同步。',
+                                ),
+                                actions: [
+                                  TextButton(
+                                    onPressed: () => Navigator.pop(context),
+                                    child: const Text('知道了'),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                Positioned(
+                  left: 0,
+                  bottom: 0,
+                  child: SafeArea(
+                    top: false,
+                    minimum: const EdgeInsets.all(8),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        hud(
+                          Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 5,
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '${island.coins} 金币',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                                Text('每分钟 +${island.rate}'),
+                              ],
+                            ),
                           ),
                         ),
                         if (game.welcomeCoins > 0 || error != null)
-                          IconButton(
-                            tooltip: error ?? '离线收益 +${game.welcomeCoins} 金币',
-                            icon: Icon(
-                              error == null
-                                  ? Icons.inbox_outlined
-                                  : Icons.refresh,
-                            ),
-                            onPressed: error != null
-                                ? () => save()
-                                : () {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        content: Text(
-                                          '离线收益 +${game.welcomeCoins} 金币，已到账',
+                          hud(
+                            IconButton(
+                              tooltip: error ?? '离线收益 +${game.welcomeCoins} 金币',
+                              icon: Icon(
+                                error == null
+                                    ? Icons.inbox_outlined
+                                    : Icons.refresh,
+                              ),
+                              onPressed: error != null
+                                  ? () => save()
+                                  : () {
+                                      ScaffoldMessenger.of(
+                                        context,
+                                      ).showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                            '离线收益 +${game.welcomeCoins} 金币，已到账',
+                                          ),
                                         ),
-                                      ),
-                                    );
-                                  },
+                                      );
+                                    },
+                            ),
                           ),
                         Builder(
                           builder: (context) => FilledButton.icon(
@@ -254,9 +310,39 @@ class _ForestIslandPageState extends State<ForestIslandPage>
                         ),
                       ],
                     ),
-                  ],
+                  ),
                 ),
-              ),
+              ],
+            ),
+    );
+  }
+
+  Widget hud(Widget child) => Material(
+    color: const Color(0xfff9edcc),
+    elevation: 3,
+    borderRadius: BorderRadius.circular(10),
+    child: child,
+  );
+
+  void showDetails(ForestIsland island, IslandFacility facility) {
+    final level = island.level(facility);
+    showDialog<void>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text(facility.label),
+        scrollable: true,
+        content: Text(
+          '${facility.description}\\n'
+          'Lv.$level/${facility.maxLevel} · ${island.stage(facility).label}\\n'
+          '当前贡献：每分钟 +${level * facility.bonus} 金币\\n'
+          '${level == facility.maxLevel ? '已满级' : '下级：每分钟再 +${facility.bonus} 金币，需 ${island.cost(facility)} 金币'}',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog),
+            child: const Text('关闭'),
+          ),
+        ],
       ),
     );
   }
