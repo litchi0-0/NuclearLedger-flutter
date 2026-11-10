@@ -1,0 +1,120 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/material.dart';
+import 'package:nuclearledger_mobile/forest_island_page.dart';
+import 'package:nuclearledger_mobile/forest_island_state.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+
+void main() {
+  final start = DateTime.utc(2026, 11, 10);
+
+  setUp(() {
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.empty();
+  });
+
+  test('新岛赠送金币，按时间收益且保留不足一分钟的部分', () {
+    final island = ForestIsland.fresh(start);
+    expect(island.coins, 120);
+    final half = island.settle(start.add(const Duration(seconds: 30)));
+    expect(half.coins, 120);
+    expect(half.settle(start.add(const Duration(minutes: 1))).coins, 121);
+  });
+
+  test('离线收益封顶八小时，结算后不能重复领取', () {
+    final now = start.add(const Duration(days: 2));
+    final settled = ForestIsland.fresh(start).settle(now);
+    expect(settled.coins, 600);
+    expect(settled.settle(now).coins, 600);
+  });
+
+  test('升级前按旧产速结算，升级后提速，余额不足不能购买', () {
+    final before = ForestIsland.fresh(start);
+    final upgraded = before.buy(
+      IslandFacility.berry,
+      start.add(const Duration(minutes: 1)),
+    )!;
+    expect(upgraded.coins, 61);
+    expect(upgraded.rate, 2);
+    expect(upgraded.settle(start.add(const Duration(minutes: 2))).coins, 63);
+    expect(upgraded.buy(IslandFacility.pond, upgraded.updatedAt), isNull);
+  });
+
+  test('时间回拨不增加收益且不后移结算锚点', () {
+    final island = ForestIsland.fresh(start);
+    final earlier = island.settle(start.subtract(const Duration(hours: 1)));
+    expect(earlier.updatedAt, start);
+    expect(earlier.settle(start.add(const Duration(minutes: 1))).coins, 121);
+  });
+
+  test('存档重开保留设施与收益，并防止同时重复购买', () async {
+    var now = start;
+    final prefs = SharedPreferencesAsync();
+    final game = ForestIslandStore(prefs, clock: () => now);
+    await game.load();
+    final results = await Future.wait([
+      game.buy(IslandFacility.berry),
+      game.buy(IslandFacility.berry),
+    ]);
+    expect(results, [true, false]);
+    now = start.add(const Duration(hours: 1));
+    final reopened = ForestIslandStore(prefs, clock: () => now);
+    await reopened.load();
+    expect(reopened.island!.level(IslandFacility.berry), 1);
+    expect(reopened.island!.coins, 180);
+    final again = ForestIslandStore(prefs, clock: () => now);
+    await again.load();
+    expect(again.welcomeCoins, 0);
+    game.dispose();
+    reopened.dispose();
+    again.dispose();
+  });
+
+  testWidgets('320宽屏幕可以建造并显示新产速，大字号不溢出', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 740));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+            textScaler: const TextScaler.linear(1.6),
+            disableAnimations: true,
+          ),
+          child: child!,
+        ),
+        home: const ForestIslandPage(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('120 金币'), findsOneWidget);
+    final build = find.text('建造 · 60 金币');
+    await tester.scrollUntilVisible(build, 200);
+    await tester.pumpAndSettle();
+    await tester.tap(build);
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('每分钟 +2'), -200);
+    await tester.pumpAndSettle();
+    expect(find.text('60 金币'), findsOneWidget);
+    expect(find.text('每分钟 +2'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
+
+  test('设施满级后不能继续购买，非法存档不会被覆盖', () async {
+    final maxed = ForestIsland(
+      units: 10000000 * 60000,
+      updatedAt: start,
+      levels: const [20, 20, 20],
+    );
+    expect(maxed.buy(IslandFacility.berry, start), isNull);
+    final prefs = SharedPreferencesAsync();
+    await prefs.setString(ForestIslandStore.storageKey, 'broken save');
+    final game = ForestIslandStore(prefs);
+    await expectLater(game.load(), throwsFormatException);
+    expect(game.island, isNull);
+    expect(await prefs.getString(ForestIslandStore.storageKey), 'broken save');
+    game.dispose();
+  });
+}

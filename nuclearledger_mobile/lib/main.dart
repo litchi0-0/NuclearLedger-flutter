@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'account_session.dart';
 import 'backend.dart';
 import 'entry_editor.dart';
+import 'forest_island_page.dart';
 import 'category_icon.dart';
 import 'ledger.dart';
 import 'ledger_theme.dart';
@@ -594,6 +595,11 @@ class _LedgerHomeState extends State<LedgerHome> with WidgetsBindingObserver {
               tooltip: '账本菜单',
               enabled: !busy && !loading && walnut.ready,
               onSelected: (value) {
+                if (value == 'island') {
+                  Navigator.of(context).push<void>(
+                    MaterialPageRoute(builder: (_) => const ForestIslandPage()),
+                  );
+                }
                 if (value == 'growth') showWalnutGrowth();
                 if (value == 'orchard') openWalnutOrchard();
                 if (value == 'system-pet') showSystemPetSettings();
@@ -605,6 +611,7 @@ class _LedgerHomeState extends State<LedgerHome> with WidgetsBindingObserver {
                 }
               },
               itemBuilder: (_) => [
+                const PopupMenuItem(value: 'island', child: Text('森林小岛')),
                 if (supportsLiveActivity)
                   const PopupMenuItem(
                     value: 'live-pet',
