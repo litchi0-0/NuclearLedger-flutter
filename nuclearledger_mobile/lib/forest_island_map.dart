@@ -22,9 +22,9 @@ class _ForestIslandMapState extends State<ForestIslandMap> {
   static const world = Size(1200, 800);
   static const start = Offset(160, 202);
   static const plots = {
-    IslandFacility.berry: Offset(176, 358),
-    IslandFacility.nest: Offset(946, 158),
-    IslandFacility.pond: Offset(949, 597),
+    IslandFacility.berry: Offset(176, 302),
+    IslandFacility.nest: Offset(946, 240),
+    IslandFacility.pond: Offset(850, 615),
   };
   static const assetRoot = 'assets/forest_island';
   final camera = TransformationController();
@@ -108,28 +108,37 @@ class _ForestIslandMapState extends State<ForestIslandMap> {
                                         ),
                                         semanticLabel: entry.key.label,
                                       )
-                                    : Align(
+                                    : Stack(
                                         alignment: Alignment.bottomCenter,
-                                        child: DecoratedBox(
-                                          decoration: BoxDecoration(
-                                            color: const Color(0xfff9edcc),
-                                            borderRadius: BorderRadius.circular(
-                                              8,
+                                        children: [
+                                          Positioned.fill(
+                                            child: Image.asset(
+                                              '$assetRoot/plot.webp',
+                                              excludeFromSemantics: true,
                                             ),
                                           ),
-                                          child: Padding(
-                                            padding: const EdgeInsets.all(6),
-                                            child: Text('${entry.key.label}用地'),
+                                          DecoratedBox(
+                                            decoration: BoxDecoration(
+                                              color: const Color(0xfff9edcc),
+                                              borderRadius:
+                                                  BorderRadius.circular(8),
+                                            ),
+                                            child: Padding(
+                                              padding: const EdgeInsets.all(6),
+                                              child: Text(
+                                                '${entry.key.label}用地',
+                                              ),
+                                            ),
                                           ),
-                                        ),
+                                        ],
                                       ),
                               ),
                             AnimatedBuilder(
                               animation: widget.motion,
                               child: Image.asset(
                                 '$assetRoot/squirrel.webp',
-                                width: 104,
-                                height: 104,
+                                width: 72,
+                                height: 72,
                                 semanticLabel: '小松鼠',
                               ),
                               builder: (context, child) {
@@ -148,9 +157,9 @@ class _ForestIslandMapState extends State<ForestIslandMap> {
                                   travel,
                                 )!;
                                 return Positioned(
-                                  left: anchor.dx - 52,
+                                  left: anchor.dx - 36,
                                   top:
-                                      anchor.dy - 90 + math.sin(angle * 20) * 2,
+                                      anchor.dy - 63 + math.sin(angle * 20) * 2,
                                   child: Transform.flip(
                                     flipX: phase > .5,
                                     child: child,

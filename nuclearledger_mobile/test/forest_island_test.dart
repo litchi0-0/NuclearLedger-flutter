@@ -90,6 +90,7 @@ void main() {
     expect(find.text('120 金币'), findsOneWidget);
     expect(find.text('松鼠岛 · 已建成 0/3'), findsOneWidget);
     expect(find.byKey(const ValueKey('built-berry')), findsNothing);
+    expect(find.text('浆果花园用地'), findsOneWidget);
     final viewer = find.byType(InteractiveViewer);
     final camera = tester
         .widget<InteractiveViewer>(viewer)
@@ -113,6 +114,7 @@ void main() {
     expect(find.text('每分钟 +2'), findsOneWidget);
     expect(find.text('松鼠岛 · 已建成 1/3'), findsOneWidget);
     expect(find.byKey(const ValueKey('built-berry')), findsOneWidget);
+    expect(find.text('浆果花园用地'), findsNothing);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
