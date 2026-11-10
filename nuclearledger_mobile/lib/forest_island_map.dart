@@ -25,6 +25,9 @@ class _ForestIslandMapState extends State<ForestIslandMap> {
     IslandFacility.berry: Offset(176, 302),
     IslandFacility.nest: Offset(946, 240),
     IslandFacility.pond: Offset(850, 615),
+    IslandFacility.mill: Offset(473, 260),
+    IslandFacility.storehouse: Offset(460, 600),
+    IslandFacility.observatory: Offset(1030, 437),
   };
   static const assetRoot = 'assets/forest_island';
   final camera = TransformationController();
@@ -45,6 +48,49 @@ class _ForestIslandMapState extends State<ForestIslandMap> {
       world.height - viewport.height,
     );
     camera.value = Matrix4.identity()..setTranslationRaw(-left, -top, 0);
+  }
+
+  Widget building(IslandFacility facility) {
+    final level = widget.island.level(facility);
+    final stage = widget.island.stage(facility);
+    final colors = switch (stage) {
+      IslandBuildingStage.expanded => (const Color(0xff27544d), Colors.white),
+      IslandBuildingStage.master => (
+        const Color(0xff743f1d),
+        const Color(0xffffe5a0),
+      ),
+      _ => (const Color(0xfff9edcc), const Color(0xff493419)),
+    };
+    return Stack(
+      alignment: Alignment.bottomCenter,
+      children: [
+        Positioned.fill(
+          bottom: 12,
+          child: Transform.scale(
+            scale: stage.scale,
+            alignment: Alignment.bottomCenter,
+            child: Image.asset(
+              '$assetRoot/${facility.name}.webp',
+              key: ValueKey('built-${facility.name}'),
+              semanticLabel: facility.label,
+            ),
+          ),
+        ),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: colors.$1,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            child: Text(
+              'Lv.$level · ${stage.label}',
+              style: TextStyle(color: colors.$2, fontWeight: FontWeight.w700),
+            ),
+          ),
+        ),
+      ],
+    );
   }
 
   @override
@@ -101,13 +147,7 @@ class _ForestIslandMapState extends State<ForestIslandMap> {
                                 width: 190,
                                 height: 155,
                                 child: built.contains(entry.key)
-                                    ? Image.asset(
-                                        '$assetRoot/${entry.key.name}.webp',
-                                        key: ValueKey(
-                                          'built-${entry.key.name}',
-                                        ),
-                                        semanticLabel: entry.key.label,
-                                      )
+                                    ? building(entry.key)
                                     : Stack(
                                         alignment: Alignment.bottomCenter,
                                         children: [

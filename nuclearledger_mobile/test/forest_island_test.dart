@@ -48,6 +48,37 @@ void main() {
     expect(earlier.settle(start.add(const Duration(minutes: 1))).coins, 121);
   });
 
+  test('三建筑旧存档保留等级和产速，新地块从零开始', () {
+    final island = ForestIsland.fromJson({
+      'units': 1000 * 60000,
+      'updatedAt': start.toIso8601String(),
+      'levels': [4, 2, 1],
+    });
+    expect(island.coins, 1000);
+    expect(island.rate, 12);
+    expect(island.level(IslandFacility.mill), 0);
+    final bought = island.buy(IslandFacility.mill, start)!;
+    expect(bought.coins, 740);
+    expect(bought.rate, 16);
+    final reopened = ForestIsland.fromJson(bought.toJson());
+    expect(reopened.level(IslandFacility.berry), 4);
+    expect(reopened.level(IslandFacility.mill), 1);
+  });
+
+  test('不同建筑有各自上限，五级和十级切换外观阶段', () {
+    const mill = IslandFacility.mill;
+    expect(IslandFacility.storehouse.maxLevel, 16);
+    expect(IslandFacility.observatory.maxLevel, 20);
+    var island = ForestIsland(units: 10000000 * 60000, updatedAt: start);
+    for (var level = 1; level <= 12; level++) {
+      island = island.buy(mill, start)!;
+      if (level == 4) expect(island.stage(mill), IslandBuildingStage.starter);
+      if (level == 5) expect(island.stage(mill), IslandBuildingStage.expanded);
+      if (level == 10) expect(island.stage(mill), IslandBuildingStage.master);
+    }
+    expect(island.buy(mill, start), isNull);
+  });
+
   test('存档重开保留设施与收益，并防止同时重复购买', () async {
     var now = start;
     final prefs = SharedPreferencesAsync();
@@ -88,7 +119,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('120 金币'), findsOneWidget);
-    expect(find.text('松鼠岛 · 已建成 0/3'), findsOneWidget);
+    expect(find.text('松鼠岛 · 已建成 0/6'), findsOneWidget);
     expect(find.byKey(const ValueKey('built-berry')), findsNothing);
     expect(find.text('浆果花园用地'), findsOneWidget);
     final viewer = find.byType(InteractiveViewer);
@@ -112,8 +143,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('60 金币'), findsOneWidget);
     expect(find.text('每分钟 +2'), findsOneWidget);
-    expect(find.text('松鼠岛 · 已建成 1/3'), findsOneWidget);
+    expect(find.text('松鼠岛 · 已建成 1/6'), findsOneWidget);
     expect(find.byKey(const ValueKey('built-berry')), findsOneWidget);
+    expect(find.text('Lv.1 · 初建'), findsOneWidget);
     expect(find.text('浆果花园用地'), findsNothing);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());

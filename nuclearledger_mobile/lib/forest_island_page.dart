@@ -208,9 +208,23 @@ class _ForestIslandPageState extends State<ForestIslandPage>
 
   Widget _facilityTile(ForestIsland island, IslandFacility facility) {
     final level = island.level(facility);
-    final maxed = level >= 20;
+    final maxed = level >= facility.maxLevel;
     final cost = island.cost(facility);
-    final icons = [Icons.local_florist, Icons.cottage_outlined, Icons.water];
+    final icon = switch (facility) {
+      IslandFacility.berry => Icons.local_florist,
+      IslandFacility.nest => Icons.cottage_outlined,
+      IslandFacility.pond => Icons.water,
+      IslandFacility.mill => Icons.air,
+      IslandFacility.storehouse => Icons.warehouse_outlined,
+      IslandFacility.observatory => Icons.nights_stay_outlined,
+    };
+    final stage = island.stage(facility);
+    final nextStage = switch (stage) {
+      IslandBuildingStage.foundation => IslandBuildingStage.starter,
+      IslandBuildingStage.starter => IslandBuildingStage.expanded,
+      IslandBuildingStage.expanded => IslandBuildingStage.master,
+      IslandBuildingStage.master => null,
+    };
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
       child: Padding(
@@ -220,11 +234,11 @@ class _ForestIslandPageState extends State<ForestIslandPage>
           children: [
             Row(
               children: [
-                Icon(icons[facility.index], color: const Color(0xff42664c)),
+                Icon(icon, color: const Color(0xff42664c)),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    '${facility.label}  Lv.$level',
+                    '${facility.label}  Lv.$level/${facility.maxLevel}',
                     style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
                 ),
@@ -232,6 +246,8 @@ class _ForestIslandPageState extends State<ForestIslandPage>
             ),
             const SizedBox(height: 8),
             Text(facility.description),
+            if (nextStage != null)
+              Text('Lv.${nextStage.minLevel} 进入「${nextStage.label}」阶段'),
             const SizedBox(height: 8),
             Wrap(
               spacing: 12,
