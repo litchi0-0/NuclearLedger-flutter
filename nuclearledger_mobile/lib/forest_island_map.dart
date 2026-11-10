@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import 'forest_island_pixel_panel.dart';
 import 'forest_island_state.dart';
 
 class ForestIslandMap extends StatefulWidget {
@@ -75,6 +76,11 @@ class _ForestIslandMapState extends State<ForestIslandMap> {
   Widget building(IslandFacility facility) {
     final level = widget.island.level(facility);
     final stage = widget.island.stage(facility);
+    final sprite = switch ((facility, stage)) {
+      (IslandFacility.nest, IslandBuildingStage.expanded) => 'nest_expanded',
+      (IslandFacility.nest, IslandBuildingStage.master) => 'nest_master',
+      _ => facility.name,
+    };
     final colors = switch (stage) {
       IslandBuildingStage.expanded => (const Color(0xff27544d), Colors.white),
       IslandBuildingStage.master => (
@@ -92,16 +98,17 @@ class _ForestIslandMapState extends State<ForestIslandMap> {
             scale: stage.scale,
             alignment: Alignment.bottomCenter,
             child: Image.asset(
-              '$assetRoot/${facility.name}.webp',
+              '$assetRoot/$sprite.webp',
+              filterQuality: FilterQuality.none,
               key: ValueKey('built-${facility.name}'),
               semanticLabel: facility.label,
             ),
           ),
         ),
         DecoratedBox(
-          decoration: BoxDecoration(
+          decoration: ShapeDecoration(
             color: colors.$1,
-            borderRadius: BorderRadius.circular(8),
+            shape: islandPixelShape,
           ),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -119,10 +126,7 @@ class _ForestIslandMapState extends State<ForestIslandMap> {
     final level = widget.island.level(facility);
     final maxed = level >= facility.maxLevel;
     final cost = widget.island.cost(facility);
-    return Material(
-      elevation: 5,
-      color: const Color(0xfff9edcc),
-      borderRadius: BorderRadius.circular(10),
+    return IslandPixelPanel(
       child: Wrap(
         alignment: WrapAlignment.center,
         children: [
@@ -191,7 +195,7 @@ class _ForestIslandMapState extends State<ForestIslandMap> {
                                 child: Image.asset(
                                   '$assetRoot/ground.webp',
                                   fit: BoxFit.fill,
-                                  filterQuality: FilterQuality.medium,
+                                  filterQuality: FilterQuality.none,
                                   excludeFromSemantics: true,
                                 ),
                               ),
@@ -219,14 +223,14 @@ class _ForestIslandMapState extends State<ForestIslandMap> {
                                           Positioned.fill(
                                             child: Image.asset(
                                               '$assetRoot/plot.webp',
+                                              filterQuality: FilterQuality.none,
                                               excludeFromSemantics: true,
                                             ),
                                           ),
                                           DecoratedBox(
-                                            decoration: BoxDecoration(
-                                              color: const Color(0xfff9edcc),
-                                              borderRadius:
-                                                  BorderRadius.circular(8),
+                                            decoration: const ShapeDecoration(
+                                              color: Color(0xfff9edcc),
+                                              shape: islandPixelShape,
                                             ),
                                             child: Padding(
                                               padding: const EdgeInsets.all(6),
@@ -242,6 +246,7 @@ class _ForestIslandMapState extends State<ForestIslandMap> {
                               animation: widget.motion,
                               child: Image.asset(
                                 '$assetRoot/squirrel.webp',
+                                filterQuality: FilterQuality.none,
                                 width: 72,
                                 height: 72,
                                 semanticLabel: '小松鼠',
@@ -282,9 +287,7 @@ class _ForestIslandMapState extends State<ForestIslandMap> {
               Positioned(
                 right: safe.right + 8,
                 bottom: safe.bottom + 8,
-                child: Material(
-                  color: const Color(0xfff9edcc),
-                  borderRadius: BorderRadius.circular(12),
+                child: IslandPixelPanel(
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [

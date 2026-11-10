@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'forest_island_state.dart';
 import 'forest_island_map.dart';
+import 'forest_island_pixel_panel.dart';
 
 class ForestIslandPage extends StatefulWidget {
   const ForestIslandPage({super.key});
@@ -303,6 +304,11 @@ class _ForestIslandPageState extends State<ForestIslandPage>
                           ),
                         Builder(
                           builder: (context) => FilledButton.icon(
+                            style: FilledButton.styleFrom(
+                              foregroundColor: const Color(0xff493419),
+                              backgroundColor: const Color(0xffffc86f),
+                              shape: islandPixelShape,
+                            ),
                             onPressed: Scaffold.of(context).openEndDrawer,
                             icon: const Icon(Icons.construction),
                             label: const Text('建造'),
@@ -317,12 +323,7 @@ class _ForestIslandPageState extends State<ForestIslandPage>
     );
   }
 
-  Widget hud(Widget child) => Material(
-    color: const Color(0xfff9edcc),
-    elevation: 3,
-    borderRadius: BorderRadius.circular(10),
-    child: child,
-  );
+  Widget hud(Widget child) => IslandPixelPanel(child: child);
 
   void showDetails(ForestIsland island, IslandFacility facility) {
     final level = island.level(facility);
@@ -332,9 +333,9 @@ class _ForestIslandPageState extends State<ForestIslandPage>
         title: Text(facility.label),
         scrollable: true,
         content: Text(
-          '${facility.description}\\n'
-          'Lv.$level/${facility.maxLevel} · ${island.stage(facility).label}\\n'
-          '当前贡献：每分钟 +${level * facility.bonus} 金币\\n'
+          '${facility.description}\n'
+          'Lv.$level/${facility.maxLevel} · ${island.stage(facility).label}\n'
+          '当前贡献：每分钟 +${level * facility.bonus} 金币\n'
           '${level == facility.maxLevel ? '已满级' : '下级：每分钟再 +${facility.bonus} 金币，需 ${island.cost(facility)} 金币'}',
         ),
         actions: [
