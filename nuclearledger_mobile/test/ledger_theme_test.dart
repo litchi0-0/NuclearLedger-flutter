@@ -8,6 +8,9 @@ void main() {
     // ThemeData(fontFamily:) 会 apply 到整个 textTheme，覆盖全局样式。
     expect(theme.textTheme.bodyMedium?.fontFamily, 'FusionPixel');
     expect(theme.textTheme.titleLarge?.fontFamily, 'FusionPixel');
-    expect(theme.textTheme.bodyMedium?.fontFamilyFallback, isNotNull);
+    expect(
+      theme.textTheme.bodyMedium?.fontFamilyFallback,
+      const ['.AppleSystemUIFont', 'Roboto'],
+    );
   });
 }

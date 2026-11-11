@@ -22,7 +22,9 @@ SYMBOLS = (
 
 def gb2312_chars() -> set[str]:
     chars: set[str] = set()
-    for b1 in range(0xB0, 0xD8):
+    # 0xB0-0xD7 为一级常用字，0xD8-0xF7 为二级次常用字（店铺名/人名常见），
+    # 共 6763 字全部纳入。
+    for b1 in range(0xB0, 0xF8):
         for b2 in range(0xA1, 0xFF):
             try:
                 chars.add(bytes([b1, b2]).decode('gb2312'))
@@ -32,6 +34,9 @@ def gb2312_chars() -> set[str]:
 
 
 def app_chars() -> set[str]:
+    if not Path('lib').is_dir():
+        print('错误：当前目录没有 lib/，请在项目根目录运行', file=sys.stderr)
+        sys.exit(1)
     chars: set[str] = set()
     for dart in Path('lib').rglob('*.dart'):
         chars.update(dart.read_text(encoding='utf-8'))
@@ -45,6 +50,9 @@ def subset_cmd() -> list[str]:
 
 
 def main() -> None:
+    if len(sys.argv) != 3:
+        print('用法：python3 tools/build_pixel_font.py <源TTF> <输出TTF>', file=sys.stderr)
+        sys.exit(1)
     source, output = sys.argv[1], sys.argv[2]
     charset = ''.join(gb2312_chars() | app_chars() | set(SYMBOLS))
     list_file = Path('/tmp/pixel-font-charset.txt')
