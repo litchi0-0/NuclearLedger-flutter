@@ -30,6 +30,17 @@ void main() {
     expect(yesterday.end, DateTime(2026, 1, 1));
   });
 
+  test('上下文保留完整汇总并标记200笔明细上限', () {
+    final context = ledgerChatContext([
+      for (var i = 0; i < 201; i++)
+        Entry(now.subtract(Duration(days: i)), false, '餐饮', 100, ''),
+    ], now);
+    expect(context['expense_cents'], 20100);
+    expect(context['details_complete'], isFalse);
+    expect((context['details'] as List).length, 200);
+    expect((context['today'] as Map)['expense_cents'], 100);
+  });
+
   test('剩余每日预算使用实际支出，只接受明确预算', () {
     final date = DateTime(2026, 11, 9);
     expect(wantsRemainingDailyBudget('我剩下日子平均多少钱'), isTrue);

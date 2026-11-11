@@ -43,7 +43,7 @@ void main() {
     );
   });
 
-  testWidgets('直接说分析支出，每次读最新账单并且只上传汇总', (tester) async {
+  testWidgets('分析支出每次读取最新账单并附带账本上下文', (tester) async {
     var cents = 1800;
     final sent = <Map<String, dynamic>>[];
     final mock = MockClient((request) async {
@@ -85,7 +85,65 @@ void main() {
       cents = 3000;
       await ask('你看下');
       expect(sent.map((body) => body['analysis']['total_cents']), [1800, 3000]);
-      expect(jsonEncode(sent), isNot(contains('私人备注')));
+      expect(sent.last['ledger_context']['details'], isNotEmpty);
+    }, () => mock);
+  });
+
+  testWidgets('普通问题每次先读取最新账本再发送', (tester) async {
+    var reads = 0;
+    final sent = <Map<String, dynamic>>[];
+    final mock = MockClient((request) async {
+      expect(reads, sent.length + 1);
+      sent.add(jsonDecode(request.body) as Map<String, dynamic>);
+      return http.Response.bytes(
+        utf8.encode(jsonEncode({'reply': '已查看账本'})),
+        200,
+      );
+    });
+    await http.runWithClient(() async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: WalnutChat(
+            stage: WalnutStage.seed,
+            readEntries: () async {
+              reads++;
+              return [Entry(DateTime.now(), true, '工资', reads * 10000, '')];
+            },
+          ),
+        ),
+      );
+      for (final question in ['工资到账了吗', '再帮我看看']) {
+        await tester.enterText(find.byType(TextField), question);
+        await tester.tap(find.byTooltip('发送消息'));
+        await tester.pumpAndSettle();
+      }
+      expect(reads, 2);
+      expect(sent.first['ledger_context']['income_cents'], 10000);
+      expect(sent.last['ledger_context']['income_cents'], 20000);
+    }, () => mock);
+  });
+
+  testWidgets('账本读取失败时不请求AI并保留问题供重试', (tester) async {
+    var calls = 0;
+    final mock = MockClient((_) async {
+      calls++;
+      return http.Response('{}', 200);
+    });
+    await http.runWithClient(() async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: WalnutChat(
+            stage: WalnutStage.seed,
+            readEntries: () async => throw StateError('read failed'),
+          ),
+        ),
+      );
+      await tester.enterText(find.byType(TextField), '工资到账了吗');
+      await tester.tap(find.byTooltip('发送消息'));
+      await tester.pumpAndSettle();
+      expect(calls, 0);
+      expect(find.text('暂时无法读取本机账本，请重试'), findsOneWidget);
+      expect(find.widgetWithText(TextField, '工资到账了吗'), findsOneWidget);
     }, () => mock);
   });
 

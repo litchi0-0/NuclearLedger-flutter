@@ -144,3 +144,44 @@ class SpendingAnalysis {
     ],
   };
 }
+
+/// Complete totals plus a bounded detail window for each fresh chat request.
+Map<String, Object> ledgerChatContext(List<Entry> entries, DateTime now) {
+  final ordered = [...entries]..sort((a, b) => b.date.compareTo(a.date));
+  Map<String, Object> totals(Iterable<Entry> rows) {
+    final list = rows.toList();
+    final income = total(list, true);
+    final expense = total(list, false);
+    return {
+      'count': list.length,
+      'income_cents': income,
+      'expense_cents': expense,
+      'balance_cents': income - expense,
+    };
+  }
+
+  final today = DateTime(now.year, now.month, now.day);
+  final tomorrow = DateTime(now.year, now.month, now.day + 1);
+  return {
+    'as_of': dayLabel(now),
+    ...totals(entries),
+    'today': totals(
+      entries.where(
+        (e) => !e.date.isBefore(today) && e.date.isBefore(tomorrow),
+      ),
+    ),
+    'month': totals(inMonth(entries, now)),
+    'year': totals(entries.where((e) => e.date.year == now.year)),
+    'details_complete': entries.length <= 200,
+    'details': [
+      for (final e in ordered.take(200))
+        {
+          'date': dayLabel(e.date),
+          'type': e.income ? 'income' : 'expense',
+          'category': String.fromCharCodes(e.category.runes.take(50)),
+          'cents': e.cents,
+          'note': String.fromCharCodes(e.note.runes.take(255)),
+        },
+    ],
+  };
+}

@@ -219,17 +219,16 @@ class _WalnutChatState extends State<WalnutChat> {
       controller.clear();
     });
     try {
-      SpendingAnalysis? report;
-      if (period != null) {
-        final List<Entry> latest;
-        try {
-          latest = await widget.readEntries();
-        } catch (_) {
-          throw const FormatException('暂时无法读取本机账本，请重试');
-        }
-        if (!mounted) return;
-        report = SpendingAnalysis(period, latest);
+      final List<Entry> latest;
+      try {
+        latest = await widget.readEntries();
+      } catch (_) {
+        throw const FormatException('暂时无法读取本机账本，请重试');
       }
+      if (!mounted) return;
+      final context = ledgerChatContext(latest, now);
+      SpendingAnalysis? report;
+      if (period != null) report = SpendingAnalysis(period, latest);
       if (dailyBudget && report != null) {
         final reply = remainingDailyBudgetReply(now, report.totalCents, budget);
         setState(
@@ -242,10 +241,8 @@ class _WalnutChatState extends State<WalnutChat> {
         await persist(text, reply, null);
         return;
       }
-      if (analyze && (report == null || report.totalCents == 0)) {
-        final reply = report == null
-            ? '这个时间范围暂不支持。可以试试「分析上个月支出」或「分析2026年10月消费」。'
-            : '${report.label}在本机账本没有支出记录，暂时算不了占比。';
+      if (report != null && report.totalCents == 0) {
+        final reply = '${report.label}本地账本总支出为 ¥0.00，暂无支出记录。';
         setState(
           () => turns.add((
             message: (role: 'assistant', content: reply),
@@ -263,6 +260,7 @@ class _WalnutChatState extends State<WalnutChat> {
             body: jsonEncode({
               'message': report == null ? text : query,
               'multiple_drafts': true,
+              'ledger_context': context,
               if (report != null) 'analysis': report.toJson(),
               'history': [
                 for (final turn in report == null ? history : <Never>[])
