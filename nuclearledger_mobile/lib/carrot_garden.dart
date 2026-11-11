@@ -10,20 +10,26 @@ class CarrotGarden extends StatelessWidget {
   final ForestIsland island;
 
   @override
-  Widget build(BuildContext context) => FutureBuilder<ui.Image>(
-    future: StardewArt.load('soil'),
+  Widget build(BuildContext context) => FutureBuilder<List<ui.Image>>(
+    future: Future.wait([StardewArt.load('soil'), StardewArt.load('fence')]),
     builder: (context, snapshot) => CustomPaint(
-      painter: _GardenPainter(island, DateTime.now(), snapshot.data),
+      painter: _GardenPainter(
+        island,
+        DateTime.now(),
+        snapshot.data?[0],
+        snapshot.data?[1],
+      ),
       size: Size.infinite,
     ),
   );
 }
 
 class _GardenPainter extends CustomPainter {
-  const _GardenPainter(this.island, this.now, this.soil);
+  const _GardenPainter(this.island, this.now, this.soil, this.fence);
   final ForestIsland island;
   final DateTime now;
   final ui.Image? soil;
+  final ui.Image? fence;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -36,39 +42,21 @@ class _GardenPainter extends CustomPainter {
       );
     }
 
-    block(16, 20, 368, 224, 0xffb99357);
-    block(23, 26, 354, 210, 0xff8d5b36);
+    final spriteBrush = Paint()
+      ..filterQuality = FilterQuality.none
+      ..isAntiAlias = false;
     for (var bed = 0; bed < ForestIsland.carrotBeds; bed++) {
-      final x = 23.0 + bed % 4 * 90;
-      final y = 24.0 + bed ~/ 4 * 72;
-      block(x + 2, y + 2, 84, 64, 0xff91603a);
+      final column = bed % 4;
+      final row = bed ~/ 4;
+      final x = 56.0 + column * 72;
+      final y = 20.0 + row * 72;
       if (soil != null) {
-        for (var soilRow = 0; soilRow < 2; soilRow++) {
-          for (var soilColumn = 0; soilColumn < 3; soilColumn++) {
-            canvas.drawImageRect(
-              soil!,
-              const Rect.fromLTWH(32, 16, 16, 16),
-              Rect.fromLTWH(x + soilColumn * 28, y + soilRow * 32, 28, 32),
-              Paint()
-                ..filterQuality = FilterQuality.none
-                ..isAntiAlias = false,
-            );
-          }
-        }
-      }
-      for (var detail = 0; detail < 30; detail++) {
-        final dx = (bed * 13 + detail * 17) % 79;
-        final dy = (bed * 11 + detail * 23) % 57;
-        block(
-          x + dx + 3,
-          y + dy + 4,
-          3,
-          2,
-          detail.isEven ? 0xffa27145 : 0xff80512f,
+        canvas.drawImageRect(
+          soil!,
+          StardewArt.soilTile(column, row, 4, 3),
+          Rect.fromLTWH(x, y, 72, 72),
+          spriteBrush,
         );
-      }
-      for (var row = 0; row < 4; row++) {
-        block(x + 5, y + 10 + row * 13, 74, 1, 0xff795030);
       }
       final planted = island.plantedAt(bed);
       if (planted == null) continue;
@@ -84,23 +72,34 @@ class _GardenPainter extends CustomPainter {
         block(px + 9, y + 12, 7, 9, 0xff8db651);
       }
     }
-    for (final y in [8.0, 16.0, 242.0, 250.0]) {
-      block(5, y, y < 20 ? 390 : 160, 4, 0xff6e472b);
-      block(5, y, y < 20 ? 390 : 160, 2, 0xffc49b5d);
-      if (y > 20) {
-        block(235, y, 160, 4, 0xff6e472b);
-        block(235, y, 160, 2, 0xffc49b5d);
+    if (fence != null) {
+      for (var column = 0; column < 11; column++) {
+        final x = 24.0 + column * 32;
+        canvas.drawImageRect(
+          fence!,
+          const Rect.fromLTWH(16, 32, 16, 32),
+          Rect.fromLTWH(x, -20, 32, 64),
+          spriteBrush,
+        );
+        if (column < 4 || column > 6) {
+          canvas.drawImageRect(
+            fence!,
+            const Rect.fromLTWH(16, 32, 16, 32),
+            Rect.fromLTWH(x, 196, 32, 64),
+            spriteBrush,
+          );
+        }
       }
-    }
-    for (var index = 0; index < 6; index++) {
-      final x = 4.0 + index * 77;
-      block(x, 2, 9, 23, 0xff6b452b);
-      block(x + 2, 2, 5, 21, 0xffc19453);
-      block(x, 236, 9, 23, 0xff6b452b);
-      block(x + 2, 236, 5, 21, 0xffc19453);
-    }
-    for (final x in [5.0, 390.0]) {
-      block(x, 20, 4, 216, 0xff8f6337);
+      for (var row = 0; row < 4; row++) {
+        for (final x in [24.0, 344.0]) {
+          canvas.drawImageRect(
+            fence!,
+            const Rect.fromLTWH(0, 32, 16, 32),
+            Rect.fromLTWH(x, 26 + row * 48.0, 32, 64),
+            spriteBrush,
+          );
+        }
+      }
     }
   }
 
@@ -108,5 +107,6 @@ class _GardenPainter extends CustomPainter {
   bool shouldRepaint(_GardenPainter oldDelegate) =>
       oldDelegate.island != island ||
       oldDelegate.now != now ||
-      soil != oldDelegate.soil;
+      soil != oldDelegate.soil ||
+      fence != oldDelegate.fence;
 }
