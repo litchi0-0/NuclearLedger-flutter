@@ -18,6 +18,12 @@ void main() {
   testWidgets('主页像素风可完整渲染，背景卡片与账单齐全', (tester) async {
     SharedPreferencesAsyncPlatform.instance =
         InMemorySharedPreferencesAsync.empty();
+    // 测试环境无平台侧 handler，未 mock 的 invoke 会永久 pending，
+    // 卡住 initState 的 readSystemPet，walnut.load() 永不执行、横幅不显示。
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('nuclearledger/walnut_overlay'),
+      (call) async => null,
+    );
     await tester.binding.setSurfaceSize(const Size(1280, 720));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final theme = walnutLedgerTheme();
@@ -56,6 +62,7 @@ void main() {
     expect(find.text('核记账'), findsOneWidget);
     expect(find.text('餐饮'), findsOneWidget);
     expect(find.text('记一笔'), findsOneWidget);
+    expect(find.textContaining('核桃'), findsWidgets);
     expect(tester.takeException(), isNull);
     if (const bool.fromEnvironment('CAPTURE_HOME')) {
       final boundary =
