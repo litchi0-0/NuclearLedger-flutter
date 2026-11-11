@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'ledger_theme.dart';
+
 /// 星露谷 UI 配色（见设计文档视觉规格）。
 const stardewPanelInk = Color(0xff6e4423);
 const stardewPanelEdge = Color(0xffd8a866);
@@ -93,4 +95,61 @@ class _StardewPanelPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _StardewPanelPainter oldDelegate) => false;
+}
+
+/// 星露谷式像素进度条：深棕外框 + 米黄空槽 + 格子化填充（6px 格、1px 缝）。
+class StardewProgressBar extends StatelessWidget {
+  const StardewProgressBar({
+    super.key,
+    required this.value,
+    required this.semanticsLabel,
+    this.height = 12,
+  });
+
+  final double value;
+  final String semanticsLabel;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: semanticsLabel,
+    child: SizedBox(
+      height: height,
+      width: double.infinity,
+      child: CustomPaint(painter: _StardewProgressPainter(value)),
+    ),
+  );
+}
+
+class _StardewProgressPainter extends CustomPainter {
+  const _StardewProgressPainter(this.value);
+
+  final double value;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final v = value.clamp(0.0, 1.0);
+    final paint = Paint()..isAntiAlias = false;
+    final full = Offset.zero & size;
+    paint.color = stardewPanelInk;
+    canvas.drawRect(full, paint);
+    final track = full.deflate(2);
+    paint.color = stardewPanelFill;
+    canvas.drawRect(track, paint);
+    const cell = 6.0;
+    const gap = 1.0;
+    final cells = ((track.width + gap) / (cell + gap)).floor();
+    final lit = (cells * v).round();
+    paint.color = ledgerGreen;
+    for (var i = 0; i < lit; i++) {
+      canvas.drawRect(
+        Rect.fromLTWH(track.left + i * (cell + gap), track.top, cell, track.height),
+        paint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _StardewProgressPainter oldDelegate) =>
+      oldDelegate.value != value;
 }
