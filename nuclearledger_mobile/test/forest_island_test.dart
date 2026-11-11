@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:nuclearledger_mobile/forest_island_page.dart';
+import 'package:nuclearledger_mobile/forest_island_map.dart';
 import 'package:nuclearledger_mobile/forest_island_state.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
@@ -140,9 +141,18 @@ void main() {
       'DeviceOrientation.landscapeRight',
     ]);
     expect(find.text('360 金币'), findsOneWidget);
-    expect(find.text('松鼠岛 · 已建成 0/6'), findsOneWidget);
+    expect(find.text('松鼠岛 · 0/6'), findsOneWidget);
     expect(find.byKey(const ValueKey('built-berry')), findsNothing);
-    expect(find.text('浆果花园用地'), findsOneWidget);
+    expect(find.textContaining('用地'), findsNothing);
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is Image &&
+            widget.image is AssetImage &&
+            (widget.image as AssetImage).assetName.endsWith('/plot.webp'),
+      ),
+      findsNothing,
+    );
     final viewer = find.byType(InteractiveViewer);
     final camera = tester
         .widget<InteractiveViewer>(viewer)
@@ -179,7 +189,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('300 金币'), findsOneWidget);
     expect(find.text('每分钟 +2'), findsOneWidget);
-    expect(find.text('松鼠岛 · 已建成 1/6'), findsOneWidget);
+    expect(find.text('松鼠岛 · 1/6'), findsOneWidget);
     expect(find.byKey(const ValueKey('built-berry')), findsOneWidget);
     expect(find.text('Lv.1 · 初建'), findsOneWidget);
     expect(find.text('浆果花园用地'), findsNothing);
@@ -219,5 +229,38 @@ void main() {
     expect(game.island, isNull);
     expect(await prefs.getString(ForestIslandStore.storageKey), 'broken save');
     game.dispose();
+  });
+
+  testWidgets('地图上的建筑使用不同尺寸并只显示已建造设施', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(900, 500));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ForestIslandMap(
+            island: ForestIsland(
+              units: 0,
+              updatedAt: start,
+              levels: const [1, 1, 1, 0, 0, 0],
+            ),
+            motion: const AlwaysStoppedAnimation(0),
+            onDetails: (_) {},
+            onUpgrade: (_) {},
+            busy: false,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final garden = tester.getSize(find.byKey(const ValueKey('built-berry')));
+    final house = tester.getSize(find.byKey(const ValueKey('built-nest')));
+    final pond = tester.getSize(find.byKey(const ValueKey('built-pond')));
+    expect(house.width, greaterThan(garden.width));
+    expect(house.height, greaterThan(garden.height));
+    expect(pond.width, greaterThan(house.width));
+    expect(pond.height, lessThan(house.height));
+    expect(find.byKey(const ValueKey('built-mill')), findsNothing);
+    expect(find.textContaining('用地'), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 }

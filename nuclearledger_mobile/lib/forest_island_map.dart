@@ -27,14 +27,22 @@ class ForestIslandMap extends StatefulWidget {
 
 class _ForestIslandMapState extends State<ForestIslandMap> {
   static const world = Size(2200, 1466);
-  static const start = Offset(660, 522);
+  static const start = Offset(1010, 720);
   static const plots = {
-    IslandFacility.berry: Offset(676, 622),
-    IslandFacility.nest: Offset(1446, 560),
-    IslandFacility.pond: Offset(1350, 935),
-    IslandFacility.mill: Offset(973, 580),
-    IslandFacility.storehouse: Offset(960, 920),
-    IslandFacility.observatory: Offset(1530, 757),
+    IslandFacility.berry: Offset(810, 740),
+    IslandFacility.nest: Offset(1110, 610),
+    IslandFacility.pond: Offset(1360, 1080),
+    IslandFacility.mill: Offset(1440, 620),
+    IslandFacility.storehouse: Offset(1030, 1000),
+    IslandFacility.observatory: Offset(1650, 930),
+  };
+  static const footprints = {
+    IslandFacility.berry: Size(230, 180),
+    IslandFacility.nest: Size(310, 280),
+    IslandFacility.pond: Size(350, 230),
+    IslandFacility.mill: Size(280, 320),
+    IslandFacility.storehouse: Size(280, 240),
+    IslandFacility.observatory: Size(240, 300),
   };
   static const assetRoot = 'assets/forest_island';
   final camera = TransformationController();
@@ -150,6 +158,8 @@ class _ForestIslandMapState extends State<ForestIslandMap> {
     final built = plots.keys
         .where((facility) => widget.island.level(facility) > 0)
         .toSet();
+    final depthOrder = built.toList()
+      ..sort((first, second) => plots[first]!.dy.compareTo(plots[second]!.dy));
     final stops = [
       if (built.isEmpty) const Offset(745, 585),
       for (final facility in built) plots[facility]! + const Offset(0, 62),
@@ -200,47 +210,25 @@ class _ForestIslandMapState extends State<ForestIslandMap> {
                                 ),
                               ),
                             ),
-                            for (final entry in plots.entries)
+                            for (final facility in depthOrder)
                               Positioned(
-                                left: entry.value.dx - 95,
-                                top: entry.value.dy - 135,
-                                width: 190,
-                                height: 155,
-                                child: built.contains(entry.key)
-                                    ? Semantics(
-                                        button: true,
-                                        child: GestureDetector(
-                                          behavior: HitTestBehavior.opaque,
-                                          onTap: () => setState(
-                                            () => selected = entry.key,
-                                          ),
-                                          child: building(entry.key),
-                                        ),
-                                      )
-                                    : Stack(
-                                        alignment: Alignment.bottomCenter,
-                                        children: [
-                                          Positioned.fill(
-                                            child: Image.asset(
-                                              '$assetRoot/plot.webp',
-                                              filterQuality: FilterQuality.none,
-                                              excludeFromSemantics: true,
-                                            ),
-                                          ),
-                                          DecoratedBox(
-                                            decoration: const ShapeDecoration(
-                                              color: Color(0xfff9edcc),
-                                              shape: islandPixelShape,
-                                            ),
-                                            child: Padding(
-                                              padding: const EdgeInsets.all(6),
-                                              child: Text(
-                                                '${entry.key.label}用地',
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
+                                left:
+                                    plots[facility]!.dx -
+                                    footprints[facility]!.width / 2,
+                                top:
+                                    plots[facility]!.dy -
+                                    footprints[facility]!.height,
+                                width: footprints[facility]!.width,
+                                height: footprints[facility]!.height,
+                                child: Semantics(
+                                  button: true,
+                                  child: GestureDetector(
+                                    behavior: HitTestBehavior.opaque,
+                                    onTap: () =>
+                                        setState(() => selected = facility),
+                                    child: building(facility),
+                                  ),
+                                ),
                               ),
                             AnimatedBuilder(
                               animation: widget.motion,
@@ -330,7 +318,13 @@ class _ForestIslandMapState extends State<ForestIslandMap> {
                   builder: (context, child) {
                     final anchor = MatrixUtils.transformPoint(
                       camera.value,
-                      (plots[facility]! - const Offset(0, 136)) * sceneScale,
+                      (plots[facility]! -
+                              Offset(
+                                0,
+                                footprints[facility]!.height *
+                                    widget.island.stage(facility).scale,
+                              )) *
+                          sceneScale,
                     );
                     final foot = MatrixUtils.transformPoint(
                       camera.value,

@@ -123,6 +123,7 @@ class _ForestIslandPageState extends State<ForestIslandPage>
   @override
   Widget build(BuildContext context) {
     final island = game.island?.settle(DateTime.now());
+    final wide = MediaQuery.sizeOf(context).width >= 600;
     return Scaffold(
       backgroundColor: const Color(0xffedf3e9),
       endDrawer: island == null
@@ -212,7 +213,7 @@ class _ForestIslandPageState extends State<ForestIslandPage>
                                 vertical: 8,
                               ),
                               child: Text(
-                                '松鼠岛 · 已建成 ${IslandFacility.values.where((facility) => island.level(facility) > 0).length}/${IslandFacility.values.length}',
+                                '松鼠岛 · ${IslandFacility.values.where((facility) => island.level(facility) > 0).length}/${IslandFacility.values.length}',
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
                                   fontWeight: FontWeight.w800,
@@ -245,6 +246,7 @@ class _ForestIslandPageState extends State<ForestIslandPage>
                             ),
                           ),
                         ),
+                        if (wide) ...[const Spacer(), wallet(island)],
                       ],
                     ),
                   ),
@@ -258,26 +260,7 @@ class _ForestIslandPageState extends State<ForestIslandPage>
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        hud(
-                          Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 5,
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  '${island.coins} 金币',
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                                Text('每分钟 +${island.rate}'),
-                              ],
-                            ),
-                          ),
-                        ),
+                        if (!wide) wallet(island),
                         if (game.welcomeCoins > 0 || error != null)
                           hud(
                             IconButton(
@@ -322,6 +305,22 @@ class _ForestIslandPageState extends State<ForestIslandPage>
             ),
     );
   }
+
+  Widget wallet(ForestIsland island) => hud(
+    Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '${island.coins} 金币',
+            style: const TextStyle(fontWeight: FontWeight.w800),
+          ),
+          Text('每分钟 +${island.rate}'),
+        ],
+      ),
+    ),
+  );
 
   Widget hud(Widget child) => IslandPixelPanel(child: child);
 
