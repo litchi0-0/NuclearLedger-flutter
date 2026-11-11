@@ -44,4 +44,22 @@ void main() {
       expect(tester.takeException(), isNull);
     }
   });
+
+  testWidgets('StardewPaperBackground 包裹 child 正常渲染', (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: StardewPaperBackground(child: Text('纸面上的文字')),
+      ),
+    );
+    expect(find.text('纸面上的文字'), findsOneWidget);
+    // MaterialApp 自身也会包裹 RepaintBoundary，故限定在组件内部计数。
+    expect(
+      find.descendant(
+        of: find.byType(StardewPaperBackground),
+        matching: find.byType(RepaintBoundary),
+      ),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
 }

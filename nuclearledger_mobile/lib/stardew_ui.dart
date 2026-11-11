@@ -1,3 +1,5 @@
+import 'dart:ui' show PointMode;
+
 import 'package:flutter/material.dart';
 
 import 'ledger_theme.dart';
@@ -152,4 +154,37 @@ class _StardewProgressPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _StardewProgressPainter oldDelegate) =>
       oldDelegate.value != value;
+}
+
+/// 星露谷式纸面背景：暖米黄底 + 每 8px 一个 1px 浅色织纹点。
+/// RepaintBoundary 隔离重绘，滚动列表不触发背景重画。
+class StardewPaperBackground extends StatelessWidget {
+  const StardewPaperBackground({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => RepaintBoundary(
+    child: CustomPaint(painter: const _StardewPaperPainter(), child: child),
+  );
+}
+
+class _StardewPaperPainter extends CustomPainter {
+  const _StardewPaperPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..isAntiAlias = false;
+    paint.color = stardewPaperBase;
+    canvas.drawRect(Offset.zero & size, paint);
+    final points = <Offset>[
+      for (var y = 4.0; y < size.height; y += 8)
+        for (var x = 4.0; x < size.width; x += 8) Offset(x, y),
+    ];
+    paint.color = stardewPaperDot;
+    canvas.drawPoints(PointMode.points, points, paint..strokeWidth = 1);
+  }
+
+  @override
+  bool shouldRepaint(covariant _StardewPaperPainter oldDelegate) => false;
 }
