@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'forest_island_pixel_panel.dart';
 import 'forest_island_state.dart';
 import 'carrot_garden.dart';
+import 'forest_world_layout.dart';
 
 class ForestIslandMap extends StatefulWidget {
   const ForestIslandMap({
@@ -29,16 +30,9 @@ class ForestIslandMap extends StatefulWidget {
 }
 
 class _ForestIslandMapState extends State<ForestIslandMap> {
-  static const world = Size(2200, 1466);
-  static const start = Offset(1010, 720);
-  static const plots = {
-    IslandFacility.berry: Offset(780, 900),
-    IslandFacility.nest: Offset(1040, 510),
-    IslandFacility.pond: Offset(1490, 1080),
-    IslandFacility.mill: Offset(1440, 620),
-    IslandFacility.storehouse: Offset(1070, 1170),
-    IslandFacility.observatory: Offset(1710, 710),
-  };
+  static const world = ForestWorldLayout.world;
+  static const start = ForestWorldLayout.start;
+  static const plots = ForestWorldLayout.plots;
   static const footprints = {
     IslandFacility.berry: Size(440, 300),
     IslandFacility.nest: Size(310, 280),
@@ -171,7 +165,7 @@ class _ForestIslandMapState extends State<ForestIslandMap> {
     final depthOrder = built.toList()
       ..sort((first, second) => plots[first]!.dy.compareTo(plots[second]!.dy));
     final stops = [
-      if (built.isEmpty) const Offset(745, 585),
+      if (built.isEmpty) const Offset(850, 2100),
       for (final facility in built) plots[facility]! + const Offset(0, 62),
     ];
     return LayoutBuilder(
@@ -183,7 +177,7 @@ class _ForestIslandMapState extends State<ForestIslandMap> {
           lastViewport = viewport;
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (mounted && lastViewport == viewport) {
-              lookAt(const Offset(1100, 690), viewport, 1.65);
+              lookAt(ForestWorldLayout.homeView, viewport, 3.3);
             }
           });
         }
@@ -309,7 +303,7 @@ class _ForestIslandMapState extends State<ForestIslandMap> {
                         tooltip: '定位建筑',
                         icon: const Icon(Icons.place_outlined),
                         onSelected: (facility) =>
-                            lookAt(plots[facility]!, viewport),
+                            lookAt(plots[facility]!, viewport, 4),
                         itemBuilder: (_) => [
                           for (final facility in plots.keys)
                             PopupMenuItem(

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:nuclearledger_mobile/forest_island_page.dart';
 import 'package:nuclearledger_mobile/forest_island_map.dart';
+import 'package:nuclearledger_mobile/forest_world_layout.dart';
 import 'package:nuclearledger_mobile/forest_island_state.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
@@ -14,6 +15,17 @@ void main() {
   setUp(() {
     SharedPreferencesAsyncPlatform.instance =
         InMemorySharedPreferencesAsync.empty();
+  });
+
+  test('松鼠全部设施限制在大世界左下区域，其他区域留给未来居民', () {
+    final region = ForestWorldLayout.squirrelRegion;
+    expect(ForestWorldLayout.plots.length, IslandFacility.values.length);
+    for (final anchor in ForestWorldLayout.plots.values) {
+      expect(region.contains(anchor), isTrue);
+    }
+    expect(region.contains(ForestWorldLayout.start), isTrue);
+    expect(region.right, lessThan(ForestWorldLayout.world.width / 2));
+    expect(region.top, greaterThan(ForestWorldLayout.world.height / 2));
   });
 
   test('新岛赠送金币，按时间收益且保留不足一分钟的部分', () {
@@ -213,17 +225,17 @@ void main() {
     final camera = tester
         .widget<InteractiveViewer>(viewer)
         .transformationController!;
-    expect(camera.value.getMaxScaleOnAxis(), closeTo(1.65, 0.01));
+    expect(camera.value.getMaxScaleOnAxis(), closeTo(3.3, 0.01));
     await tester.tap(find.byTooltip('放大地图'));
     await tester.pumpAndSettle();
-    expect(camera.value.getMaxScaleOnAxis(), closeTo(2.31, 0.01));
+    expect(camera.value.getMaxScaleOnAxis(), closeTo(4.62, 0.01));
     final previousX = camera.value.getTranslation().x;
     await tester.drag(viewer, const Offset(-110, -25));
     await tester.pumpAndSettle();
     expect(camera.value.getTranslation().x, lessThan(previousX));
     await tester.tap(find.byTooltip('缩小地图'));
     await tester.pumpAndSettle();
-    expect(camera.value.getMaxScaleOnAxis(), closeTo(1.65, 0.01));
+    expect(camera.value.getMaxScaleOnAxis(), closeTo(3.3, 0.01));
     await tester.tap(find.byTooltip('全岛总览'));
     await tester.pumpAndSettle();
     expect(camera.value.getTranslation().x, 0);
@@ -249,6 +261,12 @@ void main() {
     expect(find.byKey(const ValueKey('built-berry')), findsOneWidget);
     expect(find.text('Lv.1 · 初建'), findsOneWidget);
     expect(find.text('浆果花园用地'), findsNothing);
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('定位建筑'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('胡萝卜菜园'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('built-berry')));
     await tester.pumpAndSettle();
     expect(find.text('升级 · 240'), findsOneWidget);
