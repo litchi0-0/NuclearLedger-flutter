@@ -7,6 +7,7 @@ import 'forest_island_state.dart';
 import 'carrot_garden.dart';
 import 'forest_world_layout.dart';
 import 'forest_world_scene.dart';
+import 'stardew_art.dart';
 
 class ForestIslandMap extends StatefulWidget {
   const ForestIslandMap({
@@ -100,10 +101,50 @@ class _ForestIslandMapState extends State<ForestIslandMap> {
   Widget building(IslandFacility facility) {
     final level = widget.island.level(facility);
     final stage = widget.island.stage(facility);
-    final sprite = switch ((facility, stage)) {
-      (IslandFacility.nest, IslandBuildingStage.expanded) => 'nest_expanded',
-      (IslandFacility.nest, IslandBuildingStage.master) => 'nest_master',
-      _ => facility.name,
+    final art = switch (facility) {
+      IslandFacility.berry => CarrotGarden(island: widget.island),
+      IslandFacility.nest => StardewSprite(
+        sheet: 'houses',
+        source: Rect.fromLTWH(
+          0,
+          stage == IslandBuildingStage.master
+              ? 288
+              : stage == IslandBuildingStage.expanded
+              ? 144
+              : 0,
+          160,
+          144,
+        ),
+      ),
+      IslandFacility.storehouse => const StardewSprite(
+        sheet: 'shed',
+        source: Rect.fromLTWH(0, 0, 112, 128),
+      ),
+      IslandFacility.mill => Stack(
+        children: const [
+          Positioned.fill(
+            child: StardewSprite(
+              sheet: 'mill',
+              source: Rect.fromLTWH(0, 0, 64, 128),
+            ),
+          ),
+          Positioned(
+            left: 50,
+            right: 50,
+            top: 48,
+            height: 135,
+            child: StardewSprite(
+              sheet: 'mill',
+              source: Rect.fromLTWH(64, 0, 32, 32),
+            ),
+          ),
+        ],
+      ),
+      _ => Image.asset(
+        '$assetRoot/${facility.name}.webp',
+        filterQuality: FilterQuality.none,
+        semanticLabel: facility.label,
+      ),
     };
     final colors = switch (stage) {
       IslandBuildingStage.expanded => (const Color(0xff27544d), Colors.white),
@@ -121,17 +162,10 @@ class _ForestIslandMapState extends State<ForestIslandMap> {
           child: Transform.scale(
             scale: stage.scale,
             alignment: Alignment.bottomCenter,
-            child: facility == IslandFacility.berry
-                ? CarrotGarden(
-                    key: const ValueKey('built-berry'),
-                    island: widget.island,
-                  )
-                : Image.asset(
-                    '$assetRoot/$sprite.webp',
-                    filterQuality: FilterQuality.none,
-                    key: ValueKey('built-${facility.name}'),
-                    semanticLabel: facility.label,
-                  ),
+            child: KeyedSubtree(
+              key: ValueKey('built-${facility.name}'),
+              child: art,
+            ),
           ),
         ),
         DecoratedBox(

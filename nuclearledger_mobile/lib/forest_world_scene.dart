@@ -1,8 +1,10 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
 import 'forest_world_layout.dart';
+import 'stardew_art.dart';
 
 enum ForestTile { grass, path, water, bridge }
 
@@ -207,51 +209,25 @@ class ForestPropView extends StatelessWidget {
   final ForestProp prop;
 
   @override
-  Widget build(BuildContext context) =>
-      prop.kind == 'flowers' || prop.kind == 'woodpile'
-      ? CustomPaint(painter: _SmallPropPainter(prop.kind))
-      : Image.asset(
-          'assets/forest_island/${prop.kind}.webp',
-          filterQuality: FilterQuality.none,
-          excludeFromSemantics: true,
-        );
-}
-
-class _SmallPropPainter extends CustomPainter {
-  const _SmallPropPainter(this.kind);
-  final String kind;
-  @override
-  void paint(Canvas canvas, Size size) {
-    final brush = Paint()..isAntiAlias = false;
-    canvas.scale(size.width / 54, size.height / 42);
-    if (kind == 'flowers') {
-      for (var index = 0; index < 3; index++) {
-        final left = 6.0 + index * 17;
-        brush.color = const Color(0xff496a38);
-        canvas.drawRect(Rect.fromLTWH(left + 4, 20 - index * 3, 4, 20), brush);
-        brush.color = const Color(0xfff5e3b3);
-        canvas.drawRect(Rect.fromLTWH(left, 12 - index * 3, 12, 12), brush);
-        brush.color = const Color(0xffcc9544);
-        canvas.drawRect(Rect.fromLTWH(left + 4, 16 - index * 3, 4, 4), brush);
-      }
-    } else {
-      for (var row = 0; row < 2; row++) {
-        for (var column = 0; column < 3; column++) {
-          final left = 3.0 + column * 16;
-          final top = 5.0 + row * 17;
-          brush.color = const Color(0xff6f462b);
-          canvas.drawRect(Rect.fromLTWH(left, top, 16, 16), brush);
-          brush.color = const Color(0xffcca169);
-          canvas.drawRect(Rect.fromLTWH(left + 3, top + 3, 10, 10), brush);
-          brush.color = const Color(0xff96703f);
-          canvas.drawRect(Rect.fromLTWH(left + 6, top + 5, 3, 7), brush);
-        }
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(_SmallPropPainter oldDelegate) => kind != oldDelegate.kind;
+  Widget build(BuildContext context) => switch (prop.kind) {
+    'oak' || 'pine' => StardewSprite(
+      sheet: prop.kind,
+      source: const Rect.fromLTWH(0, 0, 48, 96),
+    ),
+    'flowers' => const StardewSprite(
+      sheet: 'outdoors',
+      source: Rect.fromLTWH(0, 96, 16, 16),
+    ),
+    'woodpile' => const StardewSprite(
+      sheet: 'oak',
+      source: Rect.fromLTWH(0, 128, 16, 32),
+    ),
+    _ => Image.asset(
+      'assets/forest_island/${prop.kind}.webp',
+      filterQuality: FilterQuality.none,
+      excludeFromSemantics: true,
+    ),
+  };
 }
 
 class ForestTerrain extends StatelessWidget {
@@ -259,22 +235,30 @@ class ForestTerrain extends StatelessWidget {
   final ForestWorldScene scene;
 
   @override
-  Widget build(BuildContext context) => RepaintBoundary(
-    child: CustomPaint(painter: _TerrainPainter(scene), size: Size.infinite),
+  Widget build(BuildContext context) => FutureBuilder<ui.Image>(
+    future: StardewArt.load('outdoors'),
+    builder: (context, snapshot) => RepaintBoundary(
+      child: CustomPaint(
+        painter: _TerrainPainter(scene, snapshot.data),
+        size: Size.infinite,
+      ),
+    ),
   );
 }
 
 class _TerrainPainter extends CustomPainter {
-  const _TerrainPainter(this.scene);
+  const _TerrainPainter(this.scene, this.tiles);
   final ForestWorldScene scene;
+  final ui.Image? tiles;
 
   @override
   void paint(Canvas canvas, Size size) {
     final brush = Paint()..isAntiAlias = false;
-    for (var row = 0; row * 40 < size.height; row++) {
-      for (var column = 0; column * 40 < size.width; column++) {
-        final point = Offset(column * 40.0, row * 40.0);
-        final tile = scene.tileAt(point + const Offset(20, 20));
+    const step = 48.0;
+    for (var row = 0; row * step < size.height; row++) {
+      for (var column = 0; column * step < size.width; column++) {
+        final point = Offset(column * step, row * step);
+        final tile = scene.tileAt(point + const Offset(step / 2, step / 2));
         final hash = (row * 71 + column * 113) % 97;
         brush.color = switch (tile) {
           ForestTile.grass => const Color(0xff8ba653),
@@ -282,7 +266,20 @@ class _TerrainPainter extends CustomPainter {
           ForestTile.water => const Color(0xff438c8a),
           ForestTile.bridge => const Color(0xffaa7946),
         };
-        canvas.drawRect(Rect.fromLTWH(point.dx, point.dy, 40, 40), brush);
+        final destination = Rect.fromLTWH(point.dx, point.dy, step, step);
+        canvas.drawRect(destination, brush);
+        if (tiles != null &&
+            (tile == ForestTile.grass || tile == ForestTile.path)) {
+          canvas.drawImageRect(
+            tiles!,
+            const Rect.fromLTWH(0, 176, 16, 16),
+            destination,
+            Paint()
+              ..filterQuality = FilterQuality.none
+              ..isAntiAlias = false,
+          );
+          continue;
+        }
         if (tile == ForestTile.grass) {
           for (var detail = 0; detail < 5; detail++) {
             final dx = (hash * 13 + detail * 19) % 34;
@@ -336,8 +333,47 @@ class _TerrainPainter extends CustomPainter {
         }
       }
     }
+    if (tiles != null) {
+      for (final road in ForestWorldScene.roads) {
+        final delta = road.$2 - road.$1;
+        final normal = Offset(-delta.dy, delta.dx) / delta.distance * 19;
+        final edge = Path()
+          ..moveTo((road.$1 + normal).dx, (road.$1 + normal).dy)
+          ..lineTo((road.$2 + normal).dx, (road.$2 + normal).dy)
+          ..lineTo((road.$2 - normal).dx, (road.$2 - normal).dy)
+          ..lineTo((road.$1 - normal).dx, (road.$1 - normal).dy)
+          ..close();
+        canvas.save();
+        canvas.clipPath(edge, doAntiAlias: false);
+        final bounds = edge.getBounds();
+        for (
+          var y = (bounds.top / 48).floor() * 48.0;
+          y < bounds.bottom;
+          y += 48
+        ) {
+          for (
+            var x = (bounds.left / 48).floor() * 48.0;
+            x < bounds.right;
+            x += 48
+          ) {
+            final kind = scene.tileAt(Offset(x + 24, y + 24));
+            if (kind == ForestTile.water || kind == ForestTile.bridge) continue;
+            canvas.drawImageRect(
+              tiles!,
+              const Rect.fromLTWH(16, 112, 16, 16),
+              Rect.fromLTWH(x, y, 48, 48),
+              Paint()
+                ..filterQuality = FilterQuality.none
+                ..isAntiAlias = false,
+            );
+          }
+        }
+        canvas.restore();
+      }
+    }
   }
 
   @override
-  bool shouldRepaint(_TerrainPainter oldDelegate) => scene != oldDelegate.scene;
+  bool shouldRepaint(_TerrainPainter oldDelegate) =>
+      scene != oldDelegate.scene || tiles != oldDelegate.tiles;
 }

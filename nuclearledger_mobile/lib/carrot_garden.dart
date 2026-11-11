@@ -1,22 +1,29 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 
 import 'forest_island_state.dart';
+import 'stardew_art.dart';
 
 class CarrotGarden extends StatelessWidget {
   const CarrotGarden({super.key, required this.island});
   final ForestIsland island;
 
   @override
-  Widget build(BuildContext context) => CustomPaint(
-    painter: _GardenPainter(island, DateTime.now()),
-    size: Size.infinite,
+  Widget build(BuildContext context) => FutureBuilder<ui.Image>(
+    future: StardewArt.load('soil'),
+    builder: (context, snapshot) => CustomPaint(
+      painter: _GardenPainter(island, DateTime.now(), snapshot.data),
+      size: Size.infinite,
+    ),
   );
 }
 
 class _GardenPainter extends CustomPainter {
-  const _GardenPainter(this.island, this.now);
+  const _GardenPainter(this.island, this.now, this.soil);
   final ForestIsland island;
   final DateTime now;
+  final ui.Image? soil;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -35,6 +42,20 @@ class _GardenPainter extends CustomPainter {
       final x = 23.0 + bed % 4 * 90;
       final y = 24.0 + bed ~/ 4 * 72;
       block(x + 2, y + 2, 84, 64, 0xff91603a);
+      if (soil != null) {
+        for (var soilRow = 0; soilRow < 2; soilRow++) {
+          for (var soilColumn = 0; soilColumn < 3; soilColumn++) {
+            canvas.drawImageRect(
+              soil!,
+              const Rect.fromLTWH(32, 16, 16, 16),
+              Rect.fromLTWH(x + soilColumn * 28, y + soilRow * 32, 28, 32),
+              Paint()
+                ..filterQuality = FilterQuality.none
+                ..isAntiAlias = false,
+            );
+          }
+        }
+      }
       for (var detail = 0; detail < 30; detail++) {
         final dx = (bed * 13 + detail * 17) % 79;
         final dy = (bed * 11 + detail * 23) % 57;
@@ -85,5 +106,7 @@ class _GardenPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_GardenPainter oldDelegate) =>
-      oldDelegate.island != island || oldDelegate.now != now;
+      oldDelegate.island != island ||
+      oldDelegate.now != now ||
+      soil != oldDelegate.soil;
 }
