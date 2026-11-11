@@ -573,6 +573,217 @@ class _LedgerHomeState extends State<LedgerHome> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final monthly = inMonth(entries, month);
     final enabled = !busy && !loading && !loadFailed;
+    final details = loading
+        ? const Center(child: CircularProgressIndicator())
+        : loadFailed
+        ? Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(loadError ?? '无法读取账本'),
+                TextButton(onPressed: load, child: const Text('重试')),
+              ],
+            ),
+          )
+        : Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 720),
+              child: CustomScrollView(
+                key: PageStorageKey(stats ? 'stats' : 'details'),
+                slivers: [
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                    sliver: SliverToBoxAdapter(
+                      child: Column(
+                        children: [
+                          if (busy) const LinearProgressIndicator(),
+                          if (!stats && walnut.ready) ...[
+                            WalnutHomeBanner(
+                              pet: walnut,
+                              onOpenOrchard: openWalnutOrchard,
+                              onOpenChat: enabled ? openWalnutChat : null,
+                            ),
+                            const SizedBox(height: 8),
+                          ],
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              IconButton(
+                                tooltip: '上个月',
+                                onPressed: () => changeMonth(-1),
+                                icon: const Icon(Icons.chevron_left),
+                              ),
+                              Flexible(
+                                child: TextButton.icon(
+                                  onPressed: chooseMonth,
+                                  icon: const Icon(
+                                    Icons.calendar_month_outlined,
+                                    size: 19,
+                                  ),
+                                  label: Text(
+                                    monthLabel(month),
+                                    style: const TextStyle(
+                                      fontSize: 17,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: '下个月',
+                                onPressed: () => changeMonth(1),
+                                icon: const Icon(Icons.chevron_right),
+                              ),
+                            ],
+                          ),
+                          if (stats) ...[
+                            const SizedBox(height: 12),
+                            PeriodSummary(
+                              rows: statisticsPeriodRows(
+                                entries,
+                                month,
+                                annual: annualStats,
+                              ),
+                              label: annualStats ? '${month.year} 年结余' : '本月结余',
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                  if (stats)
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                      sliver: SliverToBoxAdapter(
+                        child: StatsContent(
+                          all: entries,
+                          month: month,
+                          income: income,
+                          annual: annualStats,
+                          onPeriodChanged: (value) => setState(() {
+                            annualStats = value;
+                            income = false;
+                          }),
+                          onIncome: (v) => setState(() => income = v),
+                        ),
+                      ),
+                    )
+                  else if (monthly.isEmpty)
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.all(28),
+                        child: Column(
+                          children: [
+                            const Icon(
+                              Icons.receipt_long_outlined,
+                              size: 44,
+                              color: incomeColor,
+                            ),
+                            const SizedBox(height: 12),
+                            Text(
+                              entries.isEmpty ? '开始记录第一笔账单' : '这个月还没有账单',
+                              style: Theme.of(context).textTheme.titleMedium,
+                            ),
+                            if (entries.isEmpty) ...[
+                              const SizedBox(height: 8),
+                              const Text(
+                                '可以直接记一笔，也可以导入鲨鱼记账明细。',
+                                textAlign: TextAlign.center,
+                              ),
+                              TextButton(
+                                onPressed: enabled ? importFile : null,
+                                child: const Text('从文件导入'),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    )
+                  else
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 96),
+                      sliver: SliverList.builder(
+                        itemCount: monthly.length,
+                        itemBuilder: (context, index) {
+                          final item = monthly[index];
+                          final showDate =
+                              index == 0 ||
+                              monthly[index - 1].date != item.date;
+                          final color = item.income
+                              ? incomeColor
+                              : expenseColor;
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              if (showDate)
+                                Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    6,
+                                    14,
+                                    6,
+                                    6,
+                                  ),
+                                  child: Text(
+                                    dayLabel(item.date),
+                                    style: const TextStyle(
+                                      color: ledgerMuted,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              const SizedBox(height: 4),
+                              StardewPanel(
+                                padding: EdgeInsets.zero,
+                                onTap: enabled ? () => edit(item) : null,
+                                child: ListTile(
+                                  leading: CircleAvatar(
+                                    backgroundColor: color.withValues(
+                                      alpha: .09,
+                                    ),
+                                    foregroundColor: color,
+                                    child: Icon(
+                                      categoryIcon(
+                                        item.category,
+                                        income: item.income,
+                                      ),
+                                      size: 18,
+                                    ),
+                                  ),
+                                  title: Text(
+                                    item.category,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  subtitle:
+                                      item.note.isEmpty &&
+                                          item.accountName == null
+                                      ? null
+                                      : Text(
+                                          [
+                                            ?item.accountName,
+                                            if (item.note.isNotEmpty) item.note,
+                                          ].join(' · '),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                  trailing: Text(
+                                    '${item.income ? '+' : '-'}${money(item.cents)}',
+                                    style: TextStyle(
+                                      color: color,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          );
+                        },
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          );
     return PopScope(
       canPop: !busy,
       child: Scaffold(
@@ -683,260 +894,7 @@ class _LedgerHomeState extends State<LedgerHome> with WidgetsBindingObserver {
               onQuickEntry: edit,
               onDock: (left, fraction) =>
                   updateWalnutSettings(() => walnut.dock(left, fraction)),
-              child: StardewPaperBackground(
-                child: loading
-                    ? const Center(child: CircularProgressIndicator())
-                    : loadFailed
-                    ? Center(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(loadError ?? '无法读取账本'),
-                            TextButton(
-                              onPressed: load,
-                              child: const Text('重试'),
-                            ),
-                          ],
-                        ),
-                      )
-                    : Center(
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 720),
-                          child: CustomScrollView(
-                            key: PageStorageKey(stats ? 'stats' : 'details'),
-                            slivers: [
-                              SliverPadding(
-                                padding: const EdgeInsets.fromLTRB(
-                                  16,
-                                  4,
-                                  16,
-                                  12,
-                                ),
-                                sliver: SliverToBoxAdapter(
-                                  child: Column(
-                                    children: [
-                                      if (busy) const LinearProgressIndicator(),
-                                      if (!stats && walnut.ready) ...[
-                                        WalnutHomeBanner(
-                                          pet: walnut,
-                                          onOpenOrchard: openWalnutOrchard,
-                                          onOpenChat: enabled
-                                              ? openWalnutChat
-                                              : null,
-                                        ),
-                                        const SizedBox(height: 8),
-                                      ],
-                                      Row(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.spaceBetween,
-                                        children: [
-                                          IconButton(
-                                            tooltip: '上个月',
-                                            onPressed: () => changeMonth(-1),
-                                            icon: const Icon(
-                                              Icons.chevron_left,
-                                            ),
-                                          ),
-                                          Flexible(
-                                            child: TextButton.icon(
-                                              onPressed: chooseMonth,
-                                              icon: const Icon(
-                                                Icons.calendar_month_outlined,
-                                                size: 19,
-                                              ),
-                                              label: Text(
-                                                monthLabel(month),
-                                                style: const TextStyle(
-                                                  fontSize: 17,
-                                                  fontWeight: FontWeight.w700,
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-                                          IconButton(
-                                            tooltip: '下个月',
-                                            onPressed: () => changeMonth(1),
-                                            icon: const Icon(
-                                              Icons.chevron_right,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                      if (stats) ...[
-                                        const SizedBox(height: 12),
-                                        PeriodSummary(
-                                          rows: statisticsPeriodRows(
-                                            entries,
-                                            month,
-                                            annual: annualStats,
-                                          ),
-                                          label: annualStats
-                                              ? '${month.year} 年结余'
-                                              : '本月结余',
-                                        ),
-                                      ],
-                                    ],
-                                  ),
-                                ),
-                              ),
-                              if (stats)
-                                SliverPadding(
-                                  padding: const EdgeInsets.fromLTRB(
-                                    16,
-                                    0,
-                                    16,
-                                    24,
-                                  ),
-                                  sliver: SliverToBoxAdapter(
-                                    child: StatsContent(
-                                      all: entries,
-                                      month: month,
-                                      income: income,
-                                      annual: annualStats,
-                                      onPeriodChanged: (value) => setState(() {
-                                        annualStats = value;
-                                        income = false;
-                                      }),
-                                      onIncome: (v) =>
-                                          setState(() => income = v),
-                                    ),
-                                  ),
-                                )
-                              else if (monthly.isEmpty)
-                                SliverToBoxAdapter(
-                                  child: Padding(
-                                    padding: const EdgeInsets.all(28),
-                                    child: Column(
-                                      children: [
-                                        const Icon(
-                                          Icons.receipt_long_outlined,
-                                          size: 44,
-                                          color: incomeColor,
-                                        ),
-                                        const SizedBox(height: 12),
-                                        Text(
-                                          entries.isEmpty
-                                              ? '开始记录第一笔账单'
-                                              : '这个月还没有账单',
-                                          style: Theme.of(context)
-                                              .textTheme
-                                              .titleMedium,
-                                        ),
-                                        if (entries.isEmpty) ...[
-                                          const SizedBox(height: 8),
-                                          const Text(
-                                            '可以直接记一笔，也可以导入鲨鱼记账明细。',
-                                            textAlign: TextAlign.center,
-                                          ),
-                                          TextButton(
-                                            onPressed: enabled
-                                                ? importFile
-                                                : null,
-                                            child: const Text('从文件导入'),
-                                          ),
-                                        ],
-                                      ],
-                                    ),
-                                  ),
-                                )
-                              else
-                                SliverPadding(
-                                  padding: const EdgeInsets.fromLTRB(
-                                    16,
-                                    0,
-                                    16,
-                                    96,
-                                  ),
-                                  sliver: SliverList.builder(
-                                    itemCount: monthly.length,
-                                    itemBuilder: (context, index) {
-                                      final item = monthly[index];
-                                      final showDate =
-                                          index == 0 ||
-                                          monthly[index - 1].date != item.date;
-                                      final color = item.income
-                                          ? incomeColor
-                                          : expenseColor;
-                                      return Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          if (showDate)
-                                            Padding(
-                                              padding:
-                                                  const EdgeInsets.fromLTRB(
-                                                    6,
-                                                    14,
-                                                    6,
-                                                    6,
-                                                  ),
-                                              child: Text(
-                                                dayLabel(item.date),
-                                                style: const TextStyle(
-                                                  color: ledgerMuted,
-                                                  fontWeight: FontWeight.w700,
-                                                ),
-                                              ),
-                                            ),
-                                          const SizedBox(height: 4),
-                                          StardewPanel(
-                                            padding: EdgeInsets.zero,
-                                            onTap: enabled
-                                                ? () => edit(item)
-                                                : null,
-                                            child: ListTile(
-                                              leading: CircleAvatar(
-                                                backgroundColor: color
-                                                    .withValues(alpha: .09),
-                                                foregroundColor: color,
-                                                child: Icon(
-                                                  categoryIcon(
-                                                    item.category,
-                                                    income: item.income,
-                                                  ),
-                                                  size: 18,
-                                                ),
-                                              ),
-                                              title: Text(
-                                                item.category,
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                              ),
-                                              subtitle:
-                                                  item.note.isEmpty &&
-                                                      item.accountName == null
-                                                  ? null
-                                                  : Text(
-                                                      [
-                                                        ?item.accountName,
-                                                        if (item
-                                                            .note
-                                                            .isNotEmpty)
-                                                          item.note,
-                                                      ].join(' · '),
-                                                      maxLines: 1,
-                                                      overflow:
-                                                          TextOverflow.ellipsis,
-                                                    ),
-                                              trailing: Text(
-                                                '${item.income ? '+' : '-'}${money(item.cents)}',
-                                                style: TextStyle(
-                                                  color: color,
-                                                  fontWeight: FontWeight.w700,
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      );
-                                    },
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                      ),
-              ),
+              child: stats ? details : StardewPaperBackground(child: details),
             ),
             ProfilePage(
               readLocal: readLocal,
