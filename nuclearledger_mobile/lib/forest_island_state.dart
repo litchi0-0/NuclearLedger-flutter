@@ -4,7 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 enum IslandFacility {
-  berry('浆果花园', '采一篮甜甜的浆果', 60, 1, 20),
+  berry('胡萝卜菜园', '在十二块菜地种下胡萝卜', 60, 1, 20),
   nest('树洞小屋', '有一个安心打盹的家', 90, 2, 20),
   pond('林间池塘', '在水边钓鱼、看涟漪', 150, 3, 20),
   mill('林间风车', '让风车磨出香喷喷的谷粉', 260, 4, 12),
@@ -45,6 +45,7 @@ class ForestIsland {
     required this.units,
     required this.updatedAt,
     this.levels = const [],
+    this.carrots = const [],
   });
 
   factory ForestIsland.fresh(DateTime now) =>
@@ -53,25 +54,43 @@ class ForestIsland {
   factory ForestIsland.fromJson(Map<String, dynamic> json) {
     final levels = (json['levels'] as List).cast<int>();
     final units = json['units'] as int;
+    final carrots =
+        (json['carrots'] as List?)
+            ?.map(
+              (value) => value == null ? null : DateTime.parse(value as String),
+            )
+            .toList() ??
+        <DateTime?>[];
     if ((levels.length != 3 && levels.length != IslandFacility.values.length) ||
         levels.asMap().entries.any(
           (entry) =>
               entry.value < 0 ||
               entry.value > IslandFacility.values[entry.key].maxLevel,
         ) ||
-        units < 0) {
+        units < 0 ||
+        (carrots.isNotEmpty && carrots.length != carrotBeds)) {
       throw const FormatException('小岛存档格式无效');
     }
     return ForestIsland(
       units: units,
       updatedAt: DateTime.parse(json['updatedAt'] as String),
       levels: List.unmodifiable(levels),
+      carrots: List.unmodifiable(carrots),
     );
   }
 
   final int units;
   final DateTime updatedAt;
   final List<int> levels;
+  static const carrotBeds = 12;
+  static const seedCost = 2;
+  static const harvestCoins = 8;
+  static const carrotGrowth = Duration(minutes: 10);
+  final List<DateTime?> carrots;
+  DateTime? plantedAt(int bed) => bed < carrots.length ? carrots[bed] : null;
+  bool carrotReady(int bed, DateTime now) =>
+      plantedAt(bed) != null &&
+      !now.isBefore(plantedAt(bed)!.add(carrotGrowth));
   int get coins => units ~/ 60000;
   int level(IslandFacility facility) =>
       facility.index < levels.length ? levels[facility.index] : 0;
@@ -93,6 +112,7 @@ class ForestIsland {
       units: units + elapsed * rate,
       updatedAt: now,
       levels: levels,
+      carrots: carrots,
     );
   }
 
@@ -108,6 +128,26 @@ class ForestIsland {
       units: settled.units - cost(facility) * 60000,
       updatedAt: settled.updatedAt,
       levels: List.unmodifiable(next),
+      carrots: carrots,
+    );
+  }
+
+  ForestIsland? tendCarrot(int bed, DateTime now) {
+    if (bed < 0 || bed >= carrotBeds || level(IslandFacility.berry) == 0) {
+      return null;
+    }
+    final settled = settle(now);
+    final planted = plantedAt(bed);
+    if (planted != null && !carrotReady(bed, now)) return null;
+    if (planted == null && settled.coins < seedCost) return null;
+    final next = List<DateTime?>.generate(carrotBeds, plantedAt);
+    next[bed] = planted == null ? settled.updatedAt : null;
+    return ForestIsland(
+      units:
+          settled.units + (planted == null ? -seedCost : harvestCoins) * 60000,
+      updatedAt: settled.updatedAt,
+      levels: levels,
+      carrots: List.unmodifiable(next),
     );
   }
 
@@ -115,6 +155,7 @@ class ForestIsland {
     'units': units,
     'updatedAt': updatedAt.toIso8601String(),
     'levels': IslandFacility.values.map(level).toList(),
+    'carrots': carrots.map((date) => date?.toIso8601String()).toList(),
   };
 }
 
@@ -152,6 +193,8 @@ class ForestIslandStore extends ChangeNotifier {
       _save((current) => current.buy(facility, clock()));
 
   Future<bool> checkpoint() => _save((current) => current.settle(clock()));
+  Future<bool> tendCarrot(int bed) =>
+      _save((current) => current.tendCarrot(bed, clock()));
 
   Future<bool> _save(ForestIsland? Function(ForestIsland) change) async {
     if (busy || island == null || _disposed) return false;

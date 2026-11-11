@@ -50,6 +50,62 @@ void main() {
     expect(earlier.settle(start.add(const Duration(minutes: 1))).coins, 121);
   });
 
+  test('胡萝卜播种扣费、十分钟成熟、收获只能领取一次', () {
+    final fresh = ForestIsland.fresh(start);
+    expect(fresh.tendCarrot(0, start), isNull);
+    final garden = fresh.buy(IslandFacility.berry, start)!;
+    final planted = garden.tendCarrot(0, start)!;
+    expect(planted.coins, 58);
+    expect(
+      planted.tendCarrot(0, start.add(const Duration(minutes: 9))),
+      isNull,
+    );
+    final reopened = ForestIsland.fromJson(planted.toJson());
+    final mature = start.add(const Duration(minutes: 10));
+    expect(reopened.carrotReady(0, mature), isTrue);
+    final harvest = reopened.tendCarrot(0, mature)!;
+    expect(harvest.coins, 86);
+    expect(harvest.plantedAt(0), isNull);
+    final replanted = harvest.tendCarrot(0, mature)!;
+    expect(replanted.coins, 84);
+    expect(replanted.carrotReady(0, mature), isFalse);
+  });
+
+  test('旧存档菜地为空，升级和离线结算保留作物，离线成熟不枯萎', () {
+    final old = ForestIsland.fromJson({
+      'units': 10000 * 60000,
+      'updatedAt': start.toIso8601String(),
+      'levels': [1, 1, 0],
+    });
+    expect(old.plantedAt(0), isNull);
+    final planted = old.tendCarrot(0, start)!;
+    final upgraded = planted.buy(IslandFacility.nest, start)!;
+    final later = start.add(const Duration(days: 3));
+    final offline = upgraded.settle(later);
+    expect(offline.plantedAt(0), start);
+    expect(offline.carrotReady(0, later), isTrue);
+    expect(offline.tendCarrot(-1, later), isNull);
+    expect(offline.tendCarrot(12, later), isNull);
+    expect(
+      offline.carrotReady(0, start.subtract(const Duration(days: 1))),
+      isFalse,
+    );
+  });
+
+  test('余额不足不能播种，菜地存档结构校验', () {
+    final poor = ForestIsland(units: 0, updatedAt: start, levels: const [1]);
+    expect(poor.tendCarrot(0, start), isNull);
+    expect(
+      () => ForestIsland.fromJson({
+        'units': 0,
+        'updatedAt': start.toIso8601String(),
+        'levels': [1, 0, 0],
+        'carrots': ['2026-11-11'],
+      }),
+      throwsFormatException,
+    );
+  });
+
   test('三建筑旧存档保留等级和产速，新地块从零开始', () {
     final island = ForestIsland.fromJson({
       'units': 1000 * 60000,
@@ -198,13 +254,19 @@ void main() {
     expect(find.text('升级 · 240'), findsOneWidget);
     await tester.tap(find.text('详情'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('当前贡献：每分钟 +1 金币'), findsOneWidget);
-    await tester.tap(find.text('关闭'));
+    expect(find.text('胡萝卜菜园'), findsOneWidget);
+    final bed = find.byKey(const ValueKey('carrot-bed-0'));
+    await tester.ensureVisible(bed);
+    await tester.pumpAndSettle();
+    await tester.tap(bed);
+    await tester.pumpAndSettle();
+    expect(find.text('生长中'), findsOneWidget);
+    await tester.tap(find.byTooltip('关闭菜园'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('升级 · 240'));
     await tester.pumpAndSettle();
     expect(find.text('Lv.2 · 初建'), findsOneWidget);
-    expect(find.text('60 金币'), findsOneWidget);
+    expect(find.text('58 金币'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.binding.setSurfaceSize(const Size(320, 740));
     await tester.pumpAndSettle();
@@ -255,8 +317,8 @@ void main() {
     final garden = tester.getSize(find.byKey(const ValueKey('built-berry')));
     final house = tester.getSize(find.byKey(const ValueKey('built-nest')));
     final pond = tester.getSize(find.byKey(const ValueKey('built-pond')));
-    expect(house.width, greaterThan(garden.width));
-    expect(house.height, greaterThan(garden.height));
+    expect(garden.width, greaterThan(house.width));
+    expect(garden.height, greaterThan(house.height));
     expect(pond.width, greaterThan(house.width));
     expect(pond.height, lessThan(house.height));
     expect(find.byKey(const ValueKey('built-mill')), findsNothing);

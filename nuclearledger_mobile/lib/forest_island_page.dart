@@ -193,6 +193,7 @@ class _ForestIslandPageState extends State<ForestIslandPage>
                   busy: game.busy,
                   onUpgrade: (facility) => save(facility),
                   onDetails: (facility) => showDetails(island, facility),
+                  onGarden: showGarden,
                 ),
                 Positioned(
                   left: 0,
@@ -324,7 +325,120 @@ class _ForestIslandPageState extends State<ForestIslandPage>
 
   Widget hud(Widget child) => IslandPixelPanel(child: child);
 
+  Future<void> showGarden() async {
+    String? gardenError;
+    await showDialog<void>(
+      context: context,
+      builder: (dialog) => StatefulBuilder(
+        builder: (context, updateDialog) => ListenableBuilder(
+          listenable: game,
+          builder: (context, _) {
+            final island = game.island!;
+            final now = DateTime.now();
+            return Dialog(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: 560,
+                  maxHeight: MediaQuery.sizeOf(context).height * .85,
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          const Expanded(child: Text('胡萝卜菜园')),
+                          IconButton(
+                            tooltip: '关闭菜园',
+                            onPressed: () => Navigator.pop(dialog),
+                            icon: const Icon(Icons.close),
+                          ),
+                        ],
+                      ),
+                      Text('${island.coins} 金币 · 播种 2 金币，10 分钟成熟，收获 8 金币'),
+                      const Text('成熟后会一直保留，不需要浇水。'),
+                      if (gardenError != null) Text(gardenError!),
+                      const SizedBox(height: 8),
+                      Flexible(
+                        child: GridView.builder(
+                          shrinkWrap: true,
+                          itemCount: ForestIsland.carrotBeds,
+                          gridDelegate:
+                              const SliverGridDelegateWithMaxCrossAxisExtent(
+                                maxCrossAxisExtent: 140,
+                                mainAxisExtent: 140,
+                                mainAxisSpacing: 6,
+                                crossAxisSpacing: 6,
+                              ),
+                          itemBuilder: (context, bed) {
+                            final planted = island.plantedAt(bed);
+                            final ready = island.carrotReady(bed, now);
+                            final canAct =
+                                ready ||
+                                (planted == null &&
+                                    island.coins >= ForestIsland.seedCost);
+                            return OutlinedButton(
+                              key: ValueKey('carrot-bed-$bed'),
+                              onPressed: game.busy || !canAct
+                                  ? null
+                                  : () async {
+                                      try {
+                                        await game.tendCarrot(bed);
+                                        if (dialog.mounted) {
+                                          updateDialog(
+                                            () => gardenError = null,
+                                          );
+                                        }
+                                      } catch (_) {
+                                        if (dialog.mounted) {
+                                          updateDialog(
+                                            () => gardenError = '菜园未保存，请再试一次',
+                                          );
+                                        }
+                                      }
+                                    },
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(
+                                    ready
+                                        ? Icons.agriculture
+                                        : planted == null
+                                        ? Icons.add
+                                        : Icons.grass,
+                                  ),
+                                  Text('菜地 ${bed + 1}'),
+                                  Text(
+                                    ready
+                                        ? '收获 +8'
+                                        : planted == null
+                                        ? '播种 −2'
+                                        : '生长中',
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
   void showDetails(ForestIsland island, IslandFacility facility) {
+    if (facility == IslandFacility.berry) {
+      showGarden();
+      return;
+    }
     final level = island.level(facility);
     showDialog<void>(
       context: context,
@@ -387,6 +501,12 @@ class _ForestIslandPageState extends State<ForestIslandPage>
             ),
             const SizedBox(height: 8),
             Text(facility.description),
+            if (facility == IslandFacility.berry && level > 0)
+              TextButton.icon(
+                onPressed: showGarden,
+                icon: const Icon(Icons.grass),
+                label: const Text('种胡萝卜'),
+              ),
             if (nextStage != null)
               Text('Lv.${nextStage.minLevel} 进入「${nextStage.label}」阶段'),
             const SizedBox(height: 8),

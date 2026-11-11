@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'forest_island_pixel_panel.dart';
 import 'forest_island_state.dart';
+import 'carrot_garden.dart';
 
 class ForestIslandMap extends StatefulWidget {
   const ForestIslandMap({
@@ -13,6 +14,7 @@ class ForestIslandMap extends StatefulWidget {
     required this.onDetails,
     required this.onUpgrade,
     required this.busy,
+    this.onGarden,
   });
 
   final ForestIsland island;
@@ -20,6 +22,7 @@ class ForestIslandMap extends StatefulWidget {
   final ValueChanged<IslandFacility> onDetails;
   final ValueChanged<IslandFacility> onUpgrade;
   final bool busy;
+  final VoidCallback? onGarden;
 
   @override
   State<ForestIslandMap> createState() => _ForestIslandMapState();
@@ -29,15 +32,15 @@ class _ForestIslandMapState extends State<ForestIslandMap> {
   static const world = Size(2200, 1466);
   static const start = Offset(1010, 720);
   static const plots = {
-    IslandFacility.berry: Offset(810, 740),
-    IslandFacility.nest: Offset(1110, 610),
-    IslandFacility.pond: Offset(1360, 1080),
+    IslandFacility.berry: Offset(780, 900),
+    IslandFacility.nest: Offset(1040, 510),
+    IslandFacility.pond: Offset(1490, 1080),
     IslandFacility.mill: Offset(1440, 620),
-    IslandFacility.storehouse: Offset(1030, 1000),
-    IslandFacility.observatory: Offset(1650, 930),
+    IslandFacility.storehouse: Offset(1070, 1170),
+    IslandFacility.observatory: Offset(1710, 710),
   };
   static const footprints = {
-    IslandFacility.berry: Size(230, 180),
+    IslandFacility.berry: Size(440, 300),
     IslandFacility.nest: Size(310, 280),
     IslandFacility.pond: Size(350, 230),
     IslandFacility.mill: Size(280, 320),
@@ -105,12 +108,17 @@ class _ForestIslandMapState extends State<ForestIslandMap> {
           child: Transform.scale(
             scale: stage.scale,
             alignment: Alignment.bottomCenter,
-            child: Image.asset(
-              '$assetRoot/$sprite.webp',
-              filterQuality: FilterQuality.none,
-              key: ValueKey('built-${facility.name}'),
-              semanticLabel: facility.label,
-            ),
+            child: facility == IslandFacility.berry
+                ? CarrotGarden(
+                    key: const ValueKey('built-berry'),
+                    island: widget.island,
+                  )
+                : Image.asset(
+                    '$assetRoot/$sprite.webp',
+                    filterQuality: FilterQuality.none,
+                    key: ValueKey('built-${facility.name}'),
+                    semanticLabel: facility.label,
+                  ),
           ),
         ),
         DecoratedBox(
@@ -138,6 +146,8 @@ class _ForestIslandMapState extends State<ForestIslandMap> {
       child: Wrap(
         alignment: WrapAlignment.center,
         children: [
+          if (facility == IslandFacility.berry && widget.onGarden != null)
+            TextButton(onPressed: widget.onGarden, child: const Text('种胡萝卜')),
           TextButton(
             onPressed: () => widget.onDetails(facility),
             child: const Text('详情'),
