@@ -62,6 +62,14 @@ void main() {
             stage: WalnutStage.seed,
             readEntries: () async => [
               Entry(DateTime.now(), false, '餐饮', cents, '私人备注'),
+              Entry(
+                DateTime.now().subtract(const Duration(days: 1)),
+                false,
+                '餐饮',
+                99000,
+                '',
+              ),
+              Entry(DateTime.now(), true, '工资', 100000, ''),
             ],
           ),
         ),
@@ -72,7 +80,7 @@ void main() {
         await tester.pumpAndSettle();
       }
 
-      await ask('你看下这个月的账单');
+      await ask('今天花费多少');
       expect(find.text('餐饮是主要支出'), findsOneWidget);
       cents = 3000;
       await ask('你看下');

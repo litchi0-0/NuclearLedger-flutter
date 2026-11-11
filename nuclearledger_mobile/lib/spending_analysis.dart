@@ -3,8 +3,8 @@ import 'ledger.dart';
 typedef SpendingPeriod = ({String label, DateTime start, DateTime end});
 
 bool wantsSpendingAnalysis(String text) =>
-    RegExp(r'账单|消费|支出|花销|开销|花了多少|花钱|花的钱').hasMatch(text) &&
-    RegExp(r'分析|占比|建议|花了多少|总结|复盘|花在哪|都花|看看|看下|看一下|查一下|查下').hasMatch(text);
+    RegExp(r'账单|消费|支出|花销|开销|花费|花了?多少|花钱|花的钱').hasMatch(text) &&
+    RegExp(r'分析|占比|建议|多少|总结|复盘|花在哪|都花|看看|看下|看一下|查一下|查下').hasMatch(text);
 
 bool isLedgerFollowUp(String text) =>
     RegExp(r'^(?:你|帮我)?(?:再)?(?:看下|看看|看一下|查下|查一下)[。！？?！\s]*$')
@@ -45,7 +45,16 @@ SpendingPeriod? spendingPeriod(String text, DateTime now) {
   DateTime start;
   DateTime end;
   String label;
-  if (RegExp(r'(过去|最近|近)\s*(一|1)\s*年').hasMatch(text)) {
+  if (RegExp(r'今天|今日|昨天|昨日|前天').hasMatch(text)) {
+    final offset = text.contains('前天')
+        ? 2
+        : RegExp(r'昨天|昨日').hasMatch(text)
+        ? 1
+        : 0;
+    start = DateTime(now.year, now.month, now.day - offset);
+    end = DateTime(start.year, start.month, start.day + 1);
+    label = '${start.year}年${start.month}月${start.day}日';
+  } else if (RegExp(r'(过去|最近|近)\s*(一|1)\s*年').hasMatch(text)) {
     final lastDay = DateTime(now.year - 1, now.month + 1, 0).day;
     start = DateTime(now.year - 1, now.month, today.day.clamp(1, lastDay));
     end = tomorrow;

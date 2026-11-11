@@ -4,6 +4,32 @@ import 'package:nuclearledger_mobile/spending_analysis.dart';
 
 void main() {
   final now = DateTime(2026, 1, 9);
+  test('日常花费问法触发查询并精确限定今天和昨天', () {
+    for (final question in [
+      '今天花费多少',
+      '今天花了多少钱',
+      '今日支出多少',
+      '今天消费多少',
+      '我今天花多少',
+    ]) {
+      expect(wantsSpendingAnalysis(question), isTrue, reason: question);
+    }
+    expect(wantsSpendingAnalysis('今天午饭花了18元'), isFalse);
+    final period = spendingPeriod('今天花费多少', now)!;
+    expect(period.start, DateTime(2026, 1, 9));
+    expect(period.end, DateTime(2026, 1, 10));
+    final report = SpendingAnalysis(period, [
+      Entry(DateTime(2026, 1, 8), false, '餐饮', 9000, ''),
+      Entry(DateTime(2026, 1, 9, 12), false, '餐饮', 1800, ''),
+      Entry(DateTime(2026, 1, 9), true, '工资', 100000, ''),
+      Entry(DateTime(2026, 1, 10), false, '交通', 3000, ''),
+    ]);
+    expect(report.totalCents, 1800);
+    final yesterday = spendingPeriod('昨天花费多少', DateTime(2026, 1, 1))!;
+    expect(yesterday.start, DateTime(2025, 12, 31));
+    expect(yesterday.end, DateTime(2026, 1, 1));
+  });
+
   test('剩余每日预算使用实际支出，只接受明确预算', () {
     final date = DateTime(2026, 11, 9);
     expect(wantsRemainingDailyBudget('我剩下日子平均多少钱'), isTrue);

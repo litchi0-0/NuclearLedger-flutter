@@ -69,3 +69,9 @@ LEDGER_TEST_API_URL=http://127.0.0.1:18080/api flutter test test/backend_integra
 ```
 
 如需核对真实导出文件，设置 `SHARK_LEDGER_FILE` 为附件路径、`SHARK_LEDGER_TOTALS` 为「总笔数,收入总分,支出总分」，再运行 `flutter test test/attachment_test.dart`。原始账单和对账基准均不入库。
+
+### 聊天查询每日花费
+
+- 支持直接询问“今天花费多少”“今天花了多少钱”“今日支出多少”“昨天消费多少”，每次读取最新本地账本。
+- 今天、昨天、前天按本机日历日期筛选，仅汇总支出，排除收入及其他日期的记录；不会默认替换成本月。
+- 查询结果仍通过现有消费分析接口解释，普通“今天午饭花了18元”继续生成记账草稿。
