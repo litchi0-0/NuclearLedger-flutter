@@ -38,7 +38,7 @@ String dayLabel(DateTime d) =>
     '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
 String money(int cents) =>
-    '${cents < 0 ? '−' : ''}¥${cents.abs() ~/ 100}.${(cents.abs() % 100).toString().padLeft(2, '0')}';
+    '${cents < 0 ? '-' : ''}¥${cents.abs() ~/ 100}.${(cents.abs() % 100).toString().padLeft(2, '0')}';
 
 int? parseCents(String input) {
   final m = RegExp(r'^(\d{1,10})(?:\.(\d{1,2}))?$').firstMatch(input.trim());

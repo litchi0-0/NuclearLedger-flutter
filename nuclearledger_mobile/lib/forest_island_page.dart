@@ -414,7 +414,7 @@ class _ForestIslandPageState extends State<ForestIslandPage>
                                     ready
                                         ? '收获 +8'
                                         : planted == null
-                                        ? '播种 −2'
+                                        ? '播种 -2'
                                         : '生长中',
                                   ),
                                 ],

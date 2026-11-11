@@ -130,7 +130,8 @@ class _StardewProgressPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final v = value.clamp(0.0, 1.0);
+    // NaN.clamp 仍返回 NaN，会让下方 .round() 抛 UnsupportedError，先归零。
+    final v = value.isNaN ? 0.0 : value.clamp(0.0, 1.0);
     final paint = Paint()..isAntiAlias = false;
     final full = Offset.zero & size;
     paint.color = stardewPanelInk;

@@ -3,8 +3,8 @@
 
 用法：python3 tools/build_pixel_font.py <源TTF> <输出TTF>
 源：https://github.com/TakWolf/fusion-pixel-font （OFL 1.1）
-子集 = GB2312 全部汉字 + lib/ 源码出现的字符 + 常用符号，
-保证 App 文案、默认分类（含「餐」）与用户常用分类名不缺字。
+子集 = GB2312 符号区（1-9 区）+ 全部汉字（16-87 区）+ lib/ 源码出现的字符
++ 常用符号，保证 App 文案、默认分类（含「餐」）与用户常用分类名不缺字。
 """
 import shutil
 import subprocess
@@ -22,9 +22,10 @@ SYMBOLS = (
 
 def gb2312_chars() -> set[str]:
     chars: set[str] = set()
-    # 0xB0-0xD7 为一级常用字，0xD8-0xF7 为二级次常用字（店铺名/人名常见），
-    # 共 6763 字全部纳入。
-    for b1 in range(0xB0, 0xF8):
+    # 0xA1-0xA9 为 1-9 区符号（《》『』～、￥ 等用户备注常用符号在此区），
+    # 0xB0-0xD7 为 16-55 区一级常用字，0xD8-0xF7 为 56-87 区二级次常用字
+    # （店铺名/人名常见），共 6763 字全部纳入。
+    for b1 in range(0xA1, 0xF8):
         for b2 in range(0xA1, 0xFF):
             try:
                 chars.add(bytes([b1, b2]).decode('gb2312'))

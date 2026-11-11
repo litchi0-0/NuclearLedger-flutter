@@ -103,7 +103,7 @@ class _RecurringPageState extends State<RecurringPage> {
                       onTap: saving ? null : () => edit(rule),
                       title: Text(rule.category),
                       subtitle: Text(
-                        '${rule.income ? '+' : '−'}${money(rule.cents)} / 月\n每月 ${rule.day} 日 · 下次 ${dayLabel(recurringDue(rule.nextMonth, rule.day))}',
+                        '${rule.income ? '+' : '-'}${money(rule.cents)} / 月\n每月 ${rule.day} 日 · 下次 ${dayLabel(recurringDue(rule.nextMonth, rule.day))}',
                       ),
                       isThreeLine: true,
                       leading: Icon(

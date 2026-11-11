@@ -7,7 +7,7 @@
 
 - 跑全部测试：`flutter test`
 - 渲染截图：`flutter test test/home_render_test.dart --dart-define=CAPTURE_HOME=true`
-  （森林小岛：`test/stardew_world_render_test.dart --dart-define=CAPTURE_WORLD=true`）
+  （森林小岛：`flutter test test/stardew_world_render_test.dart --dart-define=CAPTURE_WORLD=true`）
 - 静态检查：`flutter analyze`
 
 ## 约定
@@ -15,8 +15,10 @@
 - 提交信息用中文；一个任务一个提交。
 - 像素绘制遵循 `lib/stardew_ui.dart` 的常量与「isAntiAlias=false」硬边风格。
 - 金额负号用 ASCII `-`（U+2212 像素字体缺字）。
-- 新文案里的汉字需确认像素字体覆盖（子集含 GB2312 全部汉字 + lib/ 源码字符；
-  极生僻字先用 fontTools 验证，必要时重跑 `tools/build_pixel_font.py`）。
+- 新文案里的汉字需确认像素字体覆盖（子集含 GB2312 一二级汉字（6763 字）+
+  符号区（1-9 区）+ lib/ 源码字符 + 常用符号；源字体本身缺 36 个罕用二级字，
+  走 fontFamilyFallback 系统回退；极生僻字先用 fontTools 验证，必要时重跑
+  `tools/build_pixel_font.py`）。
 
 ## 素材授权
 

@@ -56,4 +56,11 @@ void main() {
     expect(total(january, true), 1000);
     expect(categories(january, false), {'餐饮': 30});
   });
+
+  test('负数金额的负号使用 ASCII 连字符', () {
+    expect(money(-80000), startsWith('-¥'));
+    expect(money(-80000), '-¥800.00');
+    expect(money(-80000).runes, contains(0x2D));
+    expect(money(-80000).runes, isNot(contains(0x2212)));
+  });
 }
