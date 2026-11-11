@@ -29,15 +29,25 @@ class _GardenPainter extends CustomPainter {
       );
     }
 
-    block(0, 0, 400, 260, 0xff774b2c);
-    block(8, 8, 384, 244, 0xffd3a366);
-    block(16, 16, 368, 228, 0xff76924e);
+    block(16, 20, 368, 224, 0xffb99357);
+    block(23, 26, 354, 210, 0xff8d5b36);
     for (var bed = 0; bed < ForestIsland.carrotBeds; bed++) {
       final x = 23.0 + bed % 4 * 90;
       final y = 24.0 + bed ~/ 4 * 72;
-      block(x, y, 84, 64, 0xff805332);
-      for (var row = 0; row < 3; row++) {
-        block(x + 5, y + 10 + row * 18, 74, 3, 0xffa57645);
+      block(x + 2, y + 2, 84, 64, 0xff91603a);
+      for (var detail = 0; detail < 30; detail++) {
+        final dx = (bed * 13 + detail * 17) % 79;
+        final dy = (bed * 11 + detail * 23) % 57;
+        block(
+          x + dx + 3,
+          y + dy + 4,
+          3,
+          2,
+          detail.isEven ? 0xffa27145 : 0xff80512f,
+        );
+      }
+      for (var row = 0; row < 4; row++) {
+        block(x + 5, y + 10 + row * 13, 74, 1, 0xff795030);
       }
       final planted = island.plantedAt(bed);
       if (planted == null) continue;
@@ -53,9 +63,23 @@ class _GardenPainter extends CustomPainter {
         block(px + 9, y + 12, 7, 9, 0xff8db651);
       }
     }
-    for (var index = 0; index < 5; index++) {
-      block(index * 95.0, 0, 20, 24, 0xffb17b43);
-      block(index * 95.0, 236, 20, 24, 0xffb17b43);
+    for (final y in [8.0, 16.0, 242.0, 250.0]) {
+      block(5, y, y < 20 ? 390 : 160, 4, 0xff6e472b);
+      block(5, y, y < 20 ? 390 : 160, 2, 0xffc49b5d);
+      if (y > 20) {
+        block(235, y, 160, 4, 0xff6e472b);
+        block(235, y, 160, 2, 0xffc49b5d);
+      }
+    }
+    for (var index = 0; index < 6; index++) {
+      final x = 4.0 + index * 77;
+      block(x, 2, 9, 23, 0xff6b452b);
+      block(x + 2, 2, 5, 21, 0xffc19453);
+      block(x, 236, 9, 23, 0xff6b452b);
+      block(x + 2, 236, 5, 21, 0xffc19453);
+    }
+    for (final x in [5.0, 390.0]) {
+      block(x, 20, 4, 216, 0xff8f6337);
     }
   }
 

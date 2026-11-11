@@ -22,7 +22,10 @@ class ForestProp {
     'rock' => const Size(100, 70),
     'flowers' => const Size(54, 42),
     'woodpile' => const Size(90, 65),
-    _ => const Size(150, 210),
+    _ => Size(
+      135 + id.codeUnits.fold<int>(0, (sum, code) => sum + code) % 39,
+      190 + id.codeUnits.fold<int>(0, (sum, code) => sum + code) % 51,
+    ),
   };
   Rect get bounds => Rect.fromLTWH(
     anchor.dx - size.width / 2,
@@ -80,7 +83,7 @@ class ForestWorldScene {
         ForestProp(
           'home-north-$index',
           index.isEven ? 'oak' : 'pine',
-          Offset(190 + index * 120.0, 1760),
+          Offset(180 + index * 120.0 + index * 37 % 65, 1735 + index * 43 % 85),
         ),
       );
     }
@@ -89,7 +92,7 @@ class ForestWorldScene {
         ForestProp(
           'home-west-$index',
           index.isEven ? 'rock' : 'oak',
-          Offset(150, 1800 + index * 120.0),
+          Offset(125 + index * 37 % 50, 1820 + index * 133.0),
         ),
       );
     }
@@ -118,9 +121,14 @@ class ForestWorldScene {
   late final List<ForestProp> props;
   static const roads = [
     (Offset(740, 0), Offset(740, 1440)),
-    (Offset(740, 1440), Offset(740, 2160)),
-    (Offset(740, 2160), Offset(1260, 2160)),
-    (Offset(740, 2160), Offset(340, 2160)),
+    (Offset(740, 1440), Offset(710, 1740)),
+    (Offset(710, 1740), Offset(710, 1990)),
+    (Offset(710, 1990), Offset(780, 2160)),
+    (Offset(780, 2160), Offset(1040, 2120)),
+    (Offset(1040, 2120), Offset(1260, 2160)),
+    (Offset(780, 2160), Offset(520, 2130)),
+    (Offset(520, 2130), Offset(340, 2160)),
+    (Offset(710, 2050), Offset(860, 2040)),
     (Offset(740, 1440), Offset(3600, 1440)),
     (Offset(3500, 1440), Offset(3500, 500)),
   ];
@@ -138,7 +146,7 @@ class ForestWorldScene {
       final amount =
           ((point - road.$1).dx * delta.dx + (point - road.$1).dy * delta.dy) /
           delta.distanceSquared;
-      if ((point - (road.$1 + delta * amount.clamp(0, 1))).distance < 34) {
+      if ((point - (road.$1 + delta * amount.clamp(0, 1))).distance < 22) {
         return ForestTile.path;
       }
     }

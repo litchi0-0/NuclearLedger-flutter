@@ -14,7 +14,7 @@ void main() {
     );
     expect(scene.tileAt(const Offset(2640, 0)), ForestTile.water);
     expect(scene.tileAt(const Offset(2470, 1440)), ForestTile.bridge);
-    expect(scene.tileAt(const Offset(740, 2000)), ForestTile.path);
+    expect(scene.tileAt(const Offset(710, 1960)), ForestTile.path);
   });
 
   test('松鼠路径绕过建筑和树干，每一步连续且不离开自己的区域', () {
