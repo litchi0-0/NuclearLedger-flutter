@@ -6,6 +6,7 @@ import 'forest_island_pixel_panel.dart';
 import 'forest_island_state.dart';
 import 'carrot_garden.dart';
 import 'forest_world_layout.dart';
+import 'forest_world_scene.dart';
 
 class ForestIslandMap extends StatefulWidget {
   const ForestIslandMap({
@@ -33,16 +34,34 @@ class _ForestIslandMapState extends State<ForestIslandMap> {
   static const world = ForestWorldLayout.world;
   static const start = ForestWorldLayout.start;
   static const plots = ForestWorldLayout.plots;
-  static const footprints = {
-    IslandFacility.berry: Size(440, 300),
-    IslandFacility.nest: Size(310, 280),
-    IslandFacility.pond: Size(350, 230),
-    IslandFacility.mill: Size(280, 320),
-    IslandFacility.storehouse: Size(280, 240),
-    IslandFacility.observatory: Size(240, 300),
-  };
+  static const footprints = ForestWorldLayout.footprints;
   static const assetRoot = 'assets/forest_island';
   final camera = TransformationController();
+  final scene = ForestWorldScene();
+  String? routeSignature;
+  List<List<Offset>> routes = const [];
+
+  void inspectProp(ForestProp prop) {
+    showDialog<void>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text(prop.label),
+        content: Text(switch (prop.kind) {
+          'rock' => '长着青苔的石头，松鼠会绕着它走。',
+          'flowers' => '小路边的野花，松鼠可以从旁边经过。',
+          'woodpile' => '整齐堆放的木柴，留在屋旁备用。',
+          _ => '这棵树生长在林间，树干会挡住道路。',
+        }),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog),
+            child: const Text('关闭'),
+          ),
+        ],
+      ),
+    );
+  }
+
   IslandFacility? selected;
   Size? lastViewport;
 
@@ -164,10 +183,66 @@ class _ForestIslandMapState extends State<ForestIslandMap> {
         .toSet();
     final depthOrder = built.toList()
       ..sort((first, second) => plots[first]!.dy.compareTo(plots[second]!.dy));
-    final stops = [
-      if (built.isEmpty) const Offset(850, 2100),
-      for (final facility in built) plots[facility]! + const Offset(0, 62),
-    ];
+    final signature = widget.island.levels.join(',');
+    if (signature != routeSignature) {
+      routeSignature = signature;
+      final obstacles = [
+        for (final facility in built)
+          Rect.fromLTWH(
+            plots[facility]!.dx - footprints[facility]!.width / 2,
+            plots[facility]!.dy -
+                footprints[facility]!.height *
+                    (facility == IslandFacility.berry ? 1 : .45),
+            footprints[facility]!.width,
+            footprints[facility]!.height *
+                (facility == IslandFacility.berry ? 1 : .45),
+          ),
+      ];
+      final stops = [
+        if (built.isEmpty) const Offset(850, 2100),
+        for (final facility in built) plots[facility]! + const Offset(0, 30),
+      ];
+      routes = [for (final stop in stops) scene.route(start, stop, obstacles)]
+          .where((route) => route.isNotEmpty)
+          .toList();
+    }
+    final objects = <(double, Widget)>[
+      for (final prop in scene.props)
+        (
+          prop.anchor.dy,
+          Positioned.fromRect(
+            key: ValueKey(prop.id),
+            rect: prop.bounds,
+            child: Semantics(
+              button: true,
+              label: prop.label,
+              child: GestureDetector(
+                onTap: () => inspectProp(prop),
+                child: ForestPropView(prop: prop),
+              ),
+            ),
+          ),
+        ),
+      for (final facility in depthOrder)
+        (
+          plots[facility]!.dy,
+          Positioned(
+            key: ValueKey('world-building-${facility.name}'),
+            left: plots[facility]!.dx - footprints[facility]!.width / 2,
+            top: plots[facility]!.dy - footprints[facility]!.height,
+            width: footprints[facility]!.width,
+            height: footprints[facility]!.height,
+            child: Semantics(
+              button: true,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => setState(() => selected = facility),
+                child: building(facility),
+              ),
+            ),
+          ),
+        ),
+    ]..sort((first, second) => first.$1.compareTo(second.$1));
     return LayoutBuilder(
       builder: (context, constraints) {
         final viewport = constraints.biggest;
@@ -206,68 +281,69 @@ class _ForestIslandMapState extends State<ForestIslandMap> {
                             Positioned.fill(
                               child: GestureDetector(
                                 onTap: () => setState(() => selected = null),
-                                child: Image.asset(
-                                  '$assetRoot/ground.webp',
-                                  fit: BoxFit.fill,
-                                  filterQuality: FilterQuality.none,
-                                  excludeFromSemantics: true,
-                                ),
+                                child: ForestTerrain(scene: scene),
                               ),
                             ),
-                            for (final facility in depthOrder)
-                              Positioned(
-                                left:
-                                    plots[facility]!.dx -
-                                    footprints[facility]!.width / 2,
-                                top:
-                                    plots[facility]!.dy -
-                                    footprints[facility]!.height,
-                                width: footprints[facility]!.width,
-                                height: footprints[facility]!.height,
-                                child: Semantics(
-                                  button: true,
-                                  child: GestureDetector(
-                                    behavior: HitTestBehavior.opaque,
-                                    onTap: () =>
-                                        setState(() => selected = facility),
-                                    child: building(facility),
-                                  ),
-                                ),
+                            Positioned.fill(
+                              child: AnimatedBuilder(
+                                animation: widget.motion,
+                                builder: (context, _) {
+                                  final progress =
+                                      widget.motion.value *
+                                      math.max(1, routes.length);
+                                  final route = routes.isEmpty
+                                      ? [start]
+                                      : routes[progress.floor() %
+                                            routes.length];
+                                  final phase = progress % 1;
+                                  final fraction = phase < .5
+                                      ? phase * 2
+                                      : (1 - phase) * 2;
+                                  final step = fraction * (route.length - 1);
+                                  final index = step.floor();
+                                  final anchor = Offset.lerp(
+                                    route[index],
+                                    route[math.min(
+                                      index + 1,
+                                      route.length - 1,
+                                    )],
+                                    step - index,
+                                  )!;
+                                  final direction =
+                                      route[math.min(
+                                            index + 1,
+                                            route.length - 1,
+                                          )]
+                                          .dx -
+                                      route[index].dx;
+                                  return Stack(
+                                    children: [
+                                      for (final object in objects)
+                                        if (object.$1 <= anchor.dy) object.$2,
+                                      Positioned(
+                                        left: anchor.dx - 36,
+                                        top: anchor.dy - 63,
+                                        child: IgnorePointer(
+                                          child: Transform.flip(
+                                            flipX: phase < .5
+                                                ? direction < 0
+                                                : direction > 0,
+                                            child: Image.asset(
+                                              '$assetRoot/squirrel.webp',
+                                              filterQuality: FilterQuality.none,
+                                              width: 72,
+                                              height: 72,
+                                              semanticLabel: '小松鼠',
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      for (final object in objects)
+                                        if (object.$1 > anchor.dy) object.$2,
+                                    ],
+                                  );
+                                },
                               ),
-                            AnimatedBuilder(
-                              animation: widget.motion,
-                              child: Image.asset(
-                                '$assetRoot/squirrel.webp',
-                                filterQuality: FilterQuality.none,
-                                width: 72,
-                                height: 72,
-                                semanticLabel: '小松鼠',
-                              ),
-                              builder: (context, child) {
-                                final phase =
-                                    (widget.motion.value * stops.length) % 1;
-                                final angle = phase * math.pi * 2;
-                                final stop =
-                                    (widget.motion.value * stops.length)
-                                        .floor() %
-                                    stops.length;
-                                final destination = stops[stop];
-                                final travel = (1 - math.cos(angle)) / 2;
-                                final anchor = Offset.lerp(
-                                  start,
-                                  destination,
-                                  travel,
-                                )!;
-                                return Positioned(
-                                  left: anchor.dx - 36,
-                                  top:
-                                      anchor.dy - 63 + math.sin(angle * 20) * 2,
-                                  child: Transform.flip(
-                                    flipX: phase > .5,
-                                    child: child,
-                                  ),
-                                );
-                              },
                             ),
                           ],
                         ),
