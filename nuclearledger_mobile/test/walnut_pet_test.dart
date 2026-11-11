@@ -36,7 +36,7 @@ void main() {
     await tester.tap(find.text('明细'));
     await tester.pumpAndSettle();
     expect(find.text('房租'), findsOneWidget);
-    expect(find.text('−¥800.00'), findsOneWidget);
+    expect(find.text('-¥800.00'), findsOneWidget);
   });
 
   testWidgets('首页展示核桃状态，收支汇总只在统计页', (tester) async {

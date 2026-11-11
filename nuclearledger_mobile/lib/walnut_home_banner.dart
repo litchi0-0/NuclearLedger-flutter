@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'ledger_theme.dart';
+import 'stardew_ui.dart';
 import 'walnut_pet.dart';
 
 class WalnutHomeBanner extends StatelessWidget {
@@ -22,13 +23,8 @@ class WalnutHomeBanner extends StatelessWidget {
     final next = stage.next;
     final first = pet.orchard.trees.isEmpty;
     final title = active ? '核桃 · ${stage.label}' : '核桃果园';
-    return Material(
-      color: const Color(0xfff7e3bd),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: const BorderSide(color: Color(0xffddbc8c)),
-      ),
-      clipBehavior: Clip.antiAlias,
+    return StardewPanel(
+      padding: EdgeInsets.zero,
       child: Row(
         children: [
           Expanded(
@@ -72,12 +68,8 @@ class WalnutHomeBanner extends StatelessWidget {
                           ),
                           if (active && next != null) ...[
                             const SizedBox(height: 7),
-                            LinearProgressIndicator(
+                            StardewProgressBar(
                               value: pet.growth / next.threshold,
-                              minHeight: 4,
-                              borderRadius: BorderRadius.circular(3),
-                              color: ledgerGreen,
-                              backgroundColor: const Color(0xffe6c896),
                               semanticsLabel: '核桃成长进度',
                             ),
                             const SizedBox(height: 4),
