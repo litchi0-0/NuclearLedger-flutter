@@ -1,0 +1,67 @@
+#!/usr/bin/env python3
+"""从 Fusion Pixel 12px proportional TTF 子集化简中像素字体。
+
+用法：python3 tools/build_pixel_font.py <源TTF> <输出TTF>
+源：https://github.com/TakWolf/fusion-pixel-font （OFL 1.1）
+子集 = GB2312 全部汉字 + lib/ 源码出现的字符 + 常用符号，
+保证 App 文案、默认分类（含「餐」）与用户常用分类名不缺字。
+"""
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+SYMBOLS = (
+    '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ'
+    'abcdefghijklmnopqrstuvwxyz'
+    '，。！？：；（）【】·—…％￥℃×÷'
+    '+-*/<>=@#&"\'\\|~^_$`{}[]'
+    '.,?!;:()<>% '
+)
+
+
+def gb2312_chars() -> set[str]:
+    chars: set[str] = set()
+    for b1 in range(0xB0, 0xD8):
+        for b2 in range(0xA1, 0xFF):
+            try:
+                chars.add(bytes([b1, b2]).decode('gb2312'))
+            except UnicodeDecodeError:
+                pass
+    return chars
+
+
+def app_chars() -> set[str]:
+    chars: set[str] = set()
+    for dart in Path('lib').rglob('*.dart'):
+        chars.update(dart.read_text(encoding='utf-8'))
+    return chars
+
+
+def subset_cmd() -> list[str]:
+    if shutil.which('pyftsubset'):
+        return ['pyftsubset']
+    return [sys.executable, '-m', 'fontTools.subset']
+
+
+def main() -> None:
+    source, output = sys.argv[1], sys.argv[2]
+    charset = ''.join(gb2312_chars() | app_chars() | set(SYMBOLS))
+    list_file = Path('/tmp/pixel-font-charset.txt')
+    list_file.write_text(charset, encoding='utf-8')
+    subprocess.run(
+        subset_cmd()
+        + [
+            source,
+            f'--text-file={list_file}',
+            f'--output-file={output}',
+            '--name-IDs=*',
+            '--drop-tables+=DSIG',
+        ],
+        check=True,
+    )
+    print(f'子集完成：{output}')
+
+
+if __name__ == '__main__':
+    main()

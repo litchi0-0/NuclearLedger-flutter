@@ -27,7 +27,11 @@ ThemeData walnutLedgerTheme() {
         outline: const Color(0xffa78667),
         outlineVariant: ledgerRule,
       );
-  final base = ThemeData(colorScheme: colors);
+  final base = ThemeData(
+    colorScheme: colors,
+    fontFamily: 'FusionPixel',
+    fontFamilyFallback: const ['.AppleSystemUIFont', 'Roboto'],
+  );
   final border = OutlineInputBorder(
     borderRadius: BorderRadius.circular(12),
     borderSide: const BorderSide(color: ledgerRule),
