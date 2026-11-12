@@ -9,13 +9,18 @@ import 'ledger_theme.dart';
 const incomeColor = ledgerGreen;
 const expenseColor = ledgerRust;
 const _ink = ledgerInk;
-const _palette = [
-  ledgerGreen,
-  ledgerRust,
-  Color(0xff627046),
-  Color(0xff765572),
-  Color(0xff88651d),
-  Color(0xff476b78),
+/// 当月/当年占比图分类色板（果茶）。顺序是 dataviz 验证器枚举出的
+/// 最优环序（环形图首尾相接，验证含首尾对）：色盲 ΔE 13.1、常人
+/// ΔE 15.6，明度带/彩度全过；杏橙、蜂蜜金对纸面对比度 2.87/2.98，
+/// 由图例墨色金额文字兜底。改动须重跑验证器，见
+/// docs/superpowers/specs/2026-11-12-统计占比果茶色板-design.md。
+const statsCategoryPalette = [
+  Color(0xff3e966a), // 豆绿
+  Color(0xff8d6bb8), // 莓紫
+  Color(0xffd97f35), // 杏橙
+  Color(0xffb95577), // 干玫
+  Color(0xffb78c22), // 蜂蜜金
+  Color(0xff3b7fb8), // 湖蓝
 ];
 
 String monthLabel(DateTime date) => '${date.year}年${date.month}月';
@@ -215,7 +220,7 @@ class StatsContent extends StatelessWidget {
                     Expanded(
                       child: _Legend(
                         item.key,
-                        _palette[index % _palette.length],
+                        statsCategoryPalette[index % statsCategoryPalette.length],
                       ),
                     ),
                     Text(
@@ -355,7 +360,7 @@ class _Donut extends CustomPainter {
     var start = -math.pi / 2;
     for (final (index, fraction) in fractions.indexed) {
       final sweep = fraction * math.pi * 2;
-      paint.color = _palette[index % _palette.length];
+      paint.color = statsCategoryPalette[index % statsCategoryPalette.length];
       canvas.drawArc(rect, start, sweep, false, paint);
       start += sweep;
     }
