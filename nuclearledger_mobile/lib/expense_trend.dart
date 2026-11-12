@@ -36,13 +36,7 @@ List<int> expenseTrend(
   return bins;
 }
 
-/// 每日序列的累计前缀和（累计支出曲线数据）。
-List<int> cumulativeTotals(List<int> daily) {
-  var run = 0;
-  return [for (final value in daily) run += value];
-}
-
-/// 月预算参考线（蜂蜜金）：当月实线、当年虚线。
+/// 月预算参考线（蜂蜜金）：当月=日均预算，当年=月预算，恒虚线。
 const budgetLineColor = Color(0xffb78c22);
 
 class ExpenseTrend extends StatefulWidget {
@@ -88,27 +82,33 @@ class _ExpenseTrendState extends State<ExpenseTrend> {
       annual: annual,
       today: DateTime.now(),
     );
-    final cumulative = cumulativeTotals(daily);
+    final values = daily;
+    final count = values.length;
+    final spent = daily.fold(0, (sum, cents) => sum + cents);
     final now = DateTime.now();
     final isCurrentMonth =
         !annual &&
         widget.month.year == now.year &&
         widget.month.month == now.month;
-    // 当月 + 已设置 → 累计曲线模式
-    final cumulativeMode = !annual && budget != null;
-    final values = cumulativeMode ? cumulative : daily;
-    final count = values.length;
-    final spent = daily.fold(0, (sum, cents) => sum + cents);
     final insight = budget == null || !isCurrentMonth
         ? null
-        : budgetInsight(
-            budgetCents: budget,
-            spentCents: spent,
-            today: now,
-          );
+        : budgetInsight(budgetCents: budget, spentCents: spent, today: now);
     final average = count == 0 ? 0 : (spent / count).round();
+    // 预算参考线：当年=月预算整值；当月=日均预算（预算÷查看月天数）。
+    final budgetLineCents = budget == null
+        ? null
+        : annual
+        ? budget
+        : (budget /
+                  DateUtils.getDaysInMonth(
+                    widget.month.year,
+                    widget.month.month,
+                  ))
+              .round();
     final dataPeak = values.fold(1, math.max);
-    final peak = budget == null ? dataPeak : math.max(dataPeak, budget);
+    final peak = budgetLineCents == null
+        ? dataPeak
+        : math.max(dataPeak, budgetLineCents);
     final unit = annual ? '月' : '日';
     final active = selected;
     final label = annual
@@ -206,7 +206,7 @@ class _ExpenseTrendState extends State<ExpenseTrend> {
                 ),
               ],
             ),
-          if (spent == 0 && !cumulativeMode)
+          if (spent == 0 && budget == null)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 16),
               child: Text(count == 0 ? '暂无可统计的花费' : '这段时间还没有支出'),
@@ -215,12 +215,9 @@ class _ExpenseTrendState extends State<ExpenseTrend> {
             const SizedBox(height: 6),
             Text(
               active != null && active < count
-                  ? (cumulativeMode
-                        ? '${active + 1}$unit支出 ${money(daily[active])} · '
-                              '累计 ${money(cumulative[active])}'
-                        : '${active + 1}$unit支出 ${money(values[active])}')
-                  : cumulativeMode
-                  ? '赭橙线：累计支出 · 金线：月预算'
+                  ? '${active + 1}$unit支出 ${money(values[active])}'
+                  : !annual && budget != null
+                  ? '赭橙线：日支出 · 金色虚线：日均预算'
                   : annual && budget != null
                   ? '赭橙线：月支出 · 金色虚线：月预算'
                   : '赭橙线：支出 · 绿色虚线：平均',
@@ -252,24 +249,17 @@ class _ExpenseTrendState extends State<ExpenseTrend> {
                   width: double.infinity,
                   height: 138,
                   child: Tooltip(
-                    message: cumulativeMode && active != null && active < count
-                        ? '${active + 1}$unit支出 ${money(daily[active])} · '
-                              '累计 ${money(cumulative[active])}'
-                        : '${widget.month.year}年${widget.month.month}月\n'
-                              '$unit均花费 ${money(average)}',
+                    message: '$label\n$unit均花费 ${money(average)}',
                     child: Semantics(
                       image: true,
-                      label: cumulativeMode
-                          ? '$label累计支出折线，预算${money(budget)}'
-                          : '$label支出折线，$unit均花费${money(average)}',
+                      label: '$label支出折线，$unit均花费${money(average)}',
                       child: CustomPaint(
                         painter: _TrendPainter(
                           values,
-                          cumulativeMode ? 0 : average,
+                          budgetLineCents == null ? average : 0,
                           peak,
                           selected,
-                          budgetCents: budget,
-                          dashBudget: annual,
+                          budgetLineCents: budgetLineCents,
                         ),
                       ),
                     ),
@@ -301,14 +291,12 @@ class _TrendPainter extends CustomPainter {
     this.average,
     this.peak,
     this.selected, {
-    this.budgetCents,
-    this.dashBudget = false,
+    this.budgetLineCents,
   });
   final List<int> values;
   final int average, peak;
   final int? selected;
-  final int? budgetCents;
-  final bool dashBudget;
+  final int? budgetLineCents;
   static const left = 5.0, right = 5.0;
 
   @override
@@ -349,23 +337,15 @@ class _TrendPainter extends CustomPainter {
         );
       }
     }
-    if (budgetCents case final budget?) {
+    if (budgetLineCents case final line?) {
       final budgetPaint = Paint()
         ..color = budgetLineColor
         ..strokeWidth = 1.6;
-      final budgetY = y(budget);
-      if (dashBudget) {
-        for (var x = left; x < left + width; x += 8) {
-          canvas.drawLine(
-            Offset(x, budgetY),
-            Offset(math.min(x + 4, left + width), budgetY),
-            budgetPaint,
-          );
-        }
-      } else {
+      final lineY = y(line);
+      for (var x = left; x < left + width; x += 8) {
         canvas.drawLine(
-          Offset(left, budgetY),
-          Offset(left + width, budgetY),
+          Offset(x, lineY),
+          Offset(math.min(x + 4, left + width), lineY),
           budgetPaint,
         );
       }
@@ -384,6 +364,5 @@ class _TrendPainter extends CustomPainter {
   bool shouldRepaint(_TrendPainter oldDelegate) =>
       oldDelegate.values != values ||
       oldDelegate.selected != selected ||
-      oldDelegate.budgetCents != budgetCents ||
-      oldDelegate.dashBudget != dashBudget;
+      oldDelegate.budgetLineCents != budgetLineCents;
 }

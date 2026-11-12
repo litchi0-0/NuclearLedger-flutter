@@ -59,19 +59,13 @@ void main() {
     expect(find.text('购物'), findsNothing);
   });
 
-  test('累计前缀和', () {
-    expect(cumulativeTotals([]), isEmpty);
-    expect(cumulativeTotals([500]), [500]);
-    expect(cumulativeTotals([100, 0, 50]), [100, 100, 150]);
-  });
-
   Widget host(ExpenseTrend child) => MaterialApp(
     home: Scaffold(
       body: SingleChildScrollView(child: Center(child: child)),
     ),
   );
 
-  testWidgets('当月有预算：累计汇总行与日均可花', (tester) async {
+  testWidgets('当月有预算：预算汇总行与日均可花', (tester) async {
     final now = DateTime.now();
     await tester.pumpWidget(
       host(
@@ -91,7 +85,7 @@ void main() {
     expect(find.textContaining('已花 ¥1655.00'), findsOneWidget);
     expect(find.textContaining('日均可花'), findsOneWidget);
     expect(find.textContaining('剩 '), findsOneWidget);
-    expect(find.text('赭橙线：累计支出 · 金线：月预算'), findsOneWidget);
+    expect(find.text('赭橙线：日支出 · 金色虚线：日均预算'), findsOneWidget);
     expect(find.byTooltip('编辑月预算'), findsOneWidget);
   });
 
@@ -170,7 +164,9 @@ void main() {
     await tester.pumpWidget(
       host(
         ExpenseTrend(
-          rows: [Entry(DateTime(now.year, now.month, 1), false, '餐饮', 5000, '')],
+          rows: [
+            Entry(DateTime(now.year, now.month, 1), false, '餐饮', 5000, ''),
+          ],
           month: DateTime(now.year, now.month),
           annual: false,
           onPeriodChanged: (_) {},
