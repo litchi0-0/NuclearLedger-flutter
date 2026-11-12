@@ -4,6 +4,7 @@ import 'account_session.dart';
 import 'backend.dart';
 import 'ledger.dart';
 import 'ledger_theme.dart';
+import 'monthly_budget.dart';
 import 'sign_in.dart';
 
 class ProfilePage extends StatefulWidget {
@@ -11,6 +12,8 @@ class ProfilePage extends StatefulWidget {
     super.key,
     required this.readLocal,
     this.onRecurring,
+    this.budgetCents,
+    this.onBudgetChanged,
     this.mergeServerBills,
     this.sessionStore = const SecureAccountSessionStore(),
     this.createBackend = LedgerBackend.configured,
@@ -18,6 +21,8 @@ class ProfilePage extends StatefulWidget {
 
   final Future<List<Entry>> Function() readLocal;
   final VoidCallback? onRecurring;
+  final int? budgetCents; // null = 未设置
+  final ValueChanged<int>? onBudgetChanged; // 0 = 清除
   final Future<int> Function(List<Entry>)? mergeServerBills;
   final AccountSessionStore sessionStore;
   final LedgerBackend Function() createBackend;
@@ -321,6 +326,30 @@ class _ProfilePageState extends State<ProfilePage> {
                 ),
               ),
             ],
+            const SizedBox(height: 12),
+            Card(
+              color: ledgerSheet,
+              child: ListTile(
+                onTap: () async {
+                  final result = await showMonthlyBudgetDialog(
+                    context,
+                    currentCents: widget.budgetCents,
+                  );
+                  if (result != null) widget.onBudgetChanged?.call(result);
+                },
+                leading: const Icon(
+                  Icons.savings_outlined,
+                  color: ledgerGreen,
+                ),
+                title: const Text('月预算'),
+                subtitle: Text(
+                  widget.budgetCents == null
+                      ? '未设置'
+                      : '每月 ${money(widget.budgetCents!)}',
+                ),
+                trailing: const Icon(Icons.chevron_right_rounded),
+              ),
+            ),
             if (username != null) ...[
               const SizedBox(height: 12),
               FilledButton.icon(

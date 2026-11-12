@@ -12,6 +12,7 @@ import 'forest_island_page.dart';
 import 'category_icon.dart';
 import 'ledger.dart';
 import 'ledger_theme.dart';
+import 'monthly_budget.dart';
 import 'profile_page.dart';
 import 'recurring_ledger.dart';
 import 'recurring_page.dart';
@@ -53,6 +54,7 @@ class _LedgerHomeState extends State<LedgerHome> with WidgetsBindingObserver {
   bool editorOpen = false;
   bool openingChat = false;
   bool profile = false;
+  int? budget; // 月预算（分），null = 未设置
   static const systemOverlay = MethodChannel('nuclearledger/walnut_overlay');
   bool get supportsSystemOverlay =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
@@ -89,6 +91,9 @@ class _LedgerHomeState extends State<LedgerHome> with WidgetsBindingObserver {
     updateWalnutSettings(() async {
       if (supportsSystemOverlay) await readSystemPet();
       if (mounted) await walnut.load();
+    });
+    readMonthlyBudget(prefs).then((value) {
+      if (mounted) setState(() => budget = value);
     });
     load();
   }
@@ -321,6 +326,27 @@ class _LedgerHomeState extends State<LedgerHome> with WidgetsBindingObserver {
       MaterialPageRoute(builder: (_) => RecurringPage(ledger: localLedger)),
     );
     if (mounted && !busy && !loading) await load(keepMonth: true);
+  }
+
+  Future<void> applyBudget(int cents) async {
+    try {
+      if (cents > 0) {
+        await writeMonthlyBudget(prefs, cents);
+      } else {
+        await clearMonthlyBudget(prefs);
+      }
+      if (mounted) setState(() => budget = cents > 0 ? cents : null);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('保存失败，请重试')));
+      }
+    }
+  }
+
+  Future<void> editBudget() async {
+    final result = await showMonthlyBudgetDialog(context, currentCents: budget);
+    if (result != null) await applyBudget(result);
   }
 
   Future<void> load({bool keepMonth = false}) async {
@@ -665,6 +691,8 @@ class _LedgerHomeState extends State<LedgerHome> with WidgetsBindingObserver {
                             income = false;
                           }),
                           onIncome: (v) => setState(() => income = v),
+                          budgetCents: budget,
+                          onEditBudget: editBudget,
                         ),
                       ),
                     )
@@ -900,6 +928,8 @@ class _LedgerHomeState extends State<LedgerHome> with WidgetsBindingObserver {
               readLocal: readLocal,
               mergeServerBills: mergeServerBills,
               onRecurring: openRecurring,
+              budgetCents: budget,
+              onBudgetChanged: applyBudget,
             ),
           ],
         ),
