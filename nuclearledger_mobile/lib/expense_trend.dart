@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'ledger.dart';
 import 'ledger_theme.dart';
+import 'monthly_budget.dart';
 
 List<int> expenseTrend(
   Iterable<Entry> rows,
@@ -35,6 +36,15 @@ List<int> expenseTrend(
   return bins;
 }
 
+/// 每日序列的累计前缀和（累计支出曲线数据）。
+List<int> cumulativeTotals(List<int> daily) {
+  var run = 0;
+  return [for (final value in daily) run += value];
+}
+
+/// 月预算参考线（蜂蜜金）：当月实线、当年虚线。
+const budgetLineColor = Color(0xffb78c22);
+
 class ExpenseTrend extends StatefulWidget {
   const ExpenseTrend({
     super.key,
@@ -42,12 +52,16 @@ class ExpenseTrend extends StatefulWidget {
     required this.month,
     required this.annual,
     required this.onPeriodChanged,
+    this.budgetCents,
+    this.onEditBudget,
   });
 
   final List<Entry> rows;
   final DateTime month;
   final bool annual;
   final ValueChanged<bool> onPeriodChanged;
+  final int? budgetCents; // null = 未设置
+  final VoidCallback? onEditBudget;
 
   @override
   State<ExpenseTrend> createState() => _ExpenseTrendState();
@@ -67,16 +81,34 @@ class _ExpenseTrendState extends State<ExpenseTrend> {
   @override
   Widget build(BuildContext context) {
     final annual = widget.annual;
-    final values = expenseTrend(
+    final budget = widget.budgetCents;
+    final daily = expenseTrend(
       widget.rows,
       widget.month,
       annual: annual,
       today: DateTime.now(),
     );
+    final cumulative = cumulativeTotals(daily);
+    final now = DateTime.now();
+    final isCurrentMonth =
+        !annual &&
+        widget.month.year == now.year &&
+        widget.month.month == now.month;
+    // 当月 + 已设置 → 累计曲线模式
+    final cumulativeMode = !annual && budget != null;
+    final values = cumulativeMode ? cumulative : daily;
     final count = values.length;
-    final sum = values.fold(0, (sum, cents) => sum + cents);
-    final average = count == 0 ? 0 : (sum / count).round();
-    final peak = values.fold(1, math.max);
+    final spent = daily.fold(0, (sum, cents) => sum + cents);
+    final insight = budget == null || !isCurrentMonth
+        ? null
+        : budgetInsight(
+            budgetCents: budget,
+            spentCents: spent,
+            today: now,
+          );
+    final average = count == 0 ? 0 : (spent / count).round();
+    final dataPeak = values.fold(1, math.max);
+    final peak = budget == null ? dataPeak : math.max(dataPeak, budget);
     final unit = annual ? '月' : '日';
     final active = selected;
     final label = annual
@@ -108,16 +140,73 @@ class _ExpenseTrendState extends State<ExpenseTrend> {
             onSelectionChanged: (value) => widget.onPeriodChanged(value.first),
           ),
           const SizedBox(height: 10),
-          Text(
-            count == 0
-                ? '$label · 尚未开始'
-                : '$label · $unit均花费 ${money(average)}',
-            style: const TextStyle(
-              color: ledgerGreen,
-              fontWeight: FontWeight.w700,
+          // 当年模式不展示月预算汇总行（已花为全年口径，对月预算无意义），
+          // 维持「X均花费」副标题；预算线仍以虚线呈现在图中。
+          if (budget == null || annual)
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    count == 0
+                        ? '$label · 尚未开始'
+                        : '$label · $unit均花费 ${money(average)}',
+                    style: const TextStyle(
+                      color: ledgerGreen,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                if (budget == null && widget.onEditBudget != null)
+                  TextButton(
+                    onPressed: widget.onEditBudget,
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                    ),
+                    child: const Text('设置月预算'),
+                  ),
+              ],
+            )
+          else
+            Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '$label · 预算 ${money(budget)} · 已花 ${money(spent)}',
+                        style: const TextStyle(
+                          color: ledgerInk,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      if (insight case final view?)
+                        Text(
+                          view.remainingCents < 0
+                              ? '已超支 ${money(-view.remainingCents)} · '
+                                    '日均可花 ${money(view.dailyAllowanceCents)}'
+                              : '剩 ${money(view.remainingCents)} · '
+                                    '日均可花 ${money(view.dailyAllowanceCents)}'
+                                    '（剩 ${view.daysLeft} 天）',
+                          style: TextStyle(
+                            color: view.remainingCents < 0
+                                ? ledgerRust
+                                : ledgerGreen,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  tooltip: '编辑月预算',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: widget.onEditBudget,
+                  icon: const Icon(Icons.edit_outlined, size: 18),
+                ),
+              ],
             ),
-          ),
-          if (sum == 0)
+          if (spent == 0 && !cumulativeMode)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 16),
               child: Text(count == 0 ? '暂无可统计的花费' : '这段时间还没有支出'),
@@ -126,7 +215,14 @@ class _ExpenseTrendState extends State<ExpenseTrend> {
             const SizedBox(height: 6),
             Text(
               active != null && active < count
-                  ? '${active + 1}$unit支出 ${money(values[active])}'
+                  ? (cumulativeMode
+                        ? '${active + 1}$unit支出 ${money(daily[active])} · '
+                              '累计 ${money(cumulative[active])}'
+                        : '${active + 1}$unit支出 ${money(values[active])}')
+                  : cumulativeMode
+                  ? '赭橙线：累计支出 · 金线：月预算'
+                  : annual && budget != null
+                  ? '赭橙线：月支出 · 金色虚线：月预算'
                   : '赭橙线：支出 · 绿色虚线：平均',
               style: Theme.of(context).textTheme.bodySmall
                   ?.copyWith(color: ledgerMuted),
@@ -152,11 +248,27 @@ class _ExpenseTrendState extends State<ExpenseTrend> {
                 child: SizedBox(
                   width: double.infinity,
                   height: 138,
-                  child: Semantics(
-                    image: true,
-                    label: '$label支出折线，$unit均花费${money(average)}',
-                    child: CustomPaint(
-                      painter: _TrendPainter(values, average, peak, selected),
+                  child: Tooltip(
+                    message: cumulativeMode && active != null && active < count
+                        ? '${active + 1}$unit支出 ${money(daily[active])} · '
+                              '累计 ${money(cumulative[active])}'
+                        : '${widget.month.year}年${widget.month.month}月\n'
+                              '$unit均花费 ${money(average)}',
+                    child: Semantics(
+                      image: true,
+                      label: cumulativeMode
+                          ? '$label累计支出折线，预算${money(budget)}'
+                          : '$label支出折线，$unit均花费${money(average)}',
+                      child: CustomPaint(
+                        painter: _TrendPainter(
+                          values,
+                          cumulativeMode ? 0 : average,
+                          peak,
+                          selected,
+                          budgetCents: budget,
+                          dashBudget: annual,
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -180,10 +292,19 @@ class _ExpenseTrendState extends State<ExpenseTrend> {
 }
 
 class _TrendPainter extends CustomPainter {
-  _TrendPainter(this.values, this.average, this.peak, this.selected);
+  _TrendPainter(
+    this.values,
+    this.average,
+    this.peak,
+    this.selected, {
+    this.budgetCents,
+    this.dashBudget = false,
+  });
   final List<int> values;
   final int average, peak;
   final int? selected;
+  final int? budgetCents;
+  final bool dashBudget;
   static const left = 5.0, right = 5.0;
 
   @override
@@ -215,12 +336,35 @@ class _TrendPainter extends CustomPainter {
     final avgPaint = Paint()
       ..color = ledgerGreen
       ..strokeWidth = 1.4;
-    for (var x = left; x < left + width; x += 8) {
-      canvas.drawLine(
-        Offset(x, y(average)),
-        Offset(math.min(x + 4, left + width), y(average)),
-        avgPaint,
-      );
+    if (average > 0) {
+      for (var x = left; x < left + width; x += 8) {
+        canvas.drawLine(
+          Offset(x, y(average)),
+          Offset(math.min(x + 4, left + width), y(average)),
+          avgPaint,
+        );
+      }
+    }
+    if (budgetCents case final budget?) {
+      final budgetPaint = Paint()
+        ..color = budgetLineColor
+        ..strokeWidth = 1.6;
+      final budgetY = y(budget);
+      if (dashBudget) {
+        for (var x = left; x < left + width; x += 8) {
+          canvas.drawLine(
+            Offset(x, budgetY),
+            Offset(math.min(x + 4, left + width), budgetY),
+            budgetPaint,
+          );
+        }
+      } else {
+        canvas.drawLine(
+          Offset(left, budgetY),
+          Offset(left + width, budgetY),
+          budgetPaint,
+        );
+      }
     }
     if (points.length == 1) {
       canvas.drawCircle(points.first, 3, Paint()..color = ledgerRust);
@@ -234,5 +378,8 @@ class _TrendPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_TrendPainter oldDelegate) =>
-      oldDelegate.values != values || oldDelegate.selected != selected;
+      oldDelegate.values != values ||
+      oldDelegate.selected != selected ||
+      oldDelegate.budgetCents != budgetCents ||
+      oldDelegate.dashBudget != dashBudget;
 }

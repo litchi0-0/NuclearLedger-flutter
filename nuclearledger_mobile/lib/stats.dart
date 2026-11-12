@@ -128,12 +128,16 @@ class StatsContent extends StatelessWidget {
     required this.onIncome,
     required this.annual,
     required this.onPeriodChanged,
+    this.budgetCents,
+    this.onEditBudget,
   });
 
   final List<Entry> all;
   final DateTime month;
   final bool income, annual;
   final ValueChanged<bool> onIncome, onPeriodChanged;
+  final int? budgetCents;
+  final VoidCallback? onEditBudget;
 
   @override
   Widget build(BuildContext context) {
@@ -168,6 +172,8 @@ class StatsContent extends StatelessWidget {
           month: month,
           annual: annual,
           onPeriodChanged: onPeriodChanged,
+          budgetCents: budgetCents,
+          onEditBudget: onEditBudget,
         ),
         const SizedBox(height: 12),
         _panel([
