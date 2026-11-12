@@ -19,6 +19,9 @@
   符号区（1-9 区）+ lib/ 源码字符 + 常用符号；源字体本身缺 36 个罕用二级字，
   走 fontFamilyFallback 系统回退；极生僻字先用 fontTools 验证，必要时重跑
   `tools/build_pixel_font.py`）。
+- 图表分类色板改动须用 dataviz `validate_palette.js` 过检（明度带/彩度/
+  色盲/常人四关，环形图含首尾对），参照
+  `docs/superpowers/specs/2026-11-12-统计占比果茶色板-design.md`。
 
 ## 素材授权
 
