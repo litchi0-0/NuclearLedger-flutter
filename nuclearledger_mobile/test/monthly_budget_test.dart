@@ -115,16 +115,19 @@ void main() {
   });
 
   testWidgets('月预算对话框：清除仅已设置时出现，取消返回 null', (tester) async {
-    // 未设置：无清除按钮
-    var result = -1;
+    // 未设置：无清除按钮；取消返回 null（与清除返回 0 严格区分，
+    // Task 3/4 依赖该区分决定「不动存储」还是「删键」）
+    int? result;
     await tester.pumpWidget(
       MaterialApp(
         home: Builder(
           builder: (context) => Center(
             child: TextButton(
               onPressed: () async {
-                result =
-                    (await showMonthlyBudgetDialog(context, currentCents: null)) ?? 0;
+                result = await showMonthlyBudgetDialog(
+                  context,
+                  currentCents: null,
+                );
               },
               child: const Text('打开'),
             ),
@@ -137,7 +140,7 @@ void main() {
     expect(find.text('清除'), findsNothing);
     await tester.tap(find.text('取消'));
     await tester.pumpAndSettle();
-    expect(result, 0); // showDialog 返回 null 被合并为 0 区分——此处仅验证取消不抛
+    expect(result, isNull);
 
     // 已设置：清除返回 0
     int? cleared;
