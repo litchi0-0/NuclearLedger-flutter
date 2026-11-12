@@ -360,8 +360,11 @@ class _Donut extends CustomPainter {
     var start = -math.pi / 2;
     for (final (index, fraction) in fractions.indexed) {
       final sweep = fraction * math.pi * 2;
+      // 段间奶白细缝 ≈2px（r≈64 → 0.031rad），按段长比例钳制，
+      // 极小段不被缝吞掉；缝隙露出纸面底色，不另画色。
+      final gap = math.min(0.031, sweep * 0.4);
       paint.color = statsCategoryPalette[index % statsCategoryPalette.length];
-      canvas.drawArc(rect, start, sweep, false, paint);
+      canvas.drawArc(rect, start, math.max(sweep - gap, 0), false, paint);
       start += sweep;
     }
   }
