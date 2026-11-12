@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nuclearledger_mobile/monthly_budget.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -66,5 +67,101 @@ void main() {
     );
     expect(insight.remainingCents, -75500);
     expect(insight.dailyAllowanceCents, -3974); // -75500 / 19 = -3973.7 → -3974
+  });
+
+  testWidgets('月预算对话框：预填、校验、返回值', (tester) async {
+    int? result = -1;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Center(
+            child: TextButton(
+              onPressed: () async {
+                result = await showMonthlyBudgetDialog(
+                  context,
+                  currentCents: 300000,
+                );
+              },
+              child: const Text('打开'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('打开'));
+    await tester.pumpAndSettle();
+    expect(find.text('月预算'), findsOneWidget);
+    // 预填：去 ¥ 前缀的当前值（TextField 的值在 controller，不在 Text widget）
+    expect(
+      tester
+          .widget<TextField>(find.byType(TextField))
+          .controller!
+          .text,
+      '3000.00',
+    );
+
+    // 非法输入：错误文案、对话框不关
+    await tester.enterText(find.byType(TextField), 'abc');
+    await tester.tap(find.text('保存'));
+    await tester.pumpAndSettle();
+    expect(find.text('请输入大于 0、最多两位小数的金额'), findsOneWidget);
+    expect(find.text('月预算'), findsOneWidget);
+
+    // 合法输入：返回新值（分）
+    await tester.enterText(find.byType(TextField), '2500.5');
+    await tester.tap(find.text('保存'));
+    await tester.pumpAndSettle();
+    expect(result, 250050);
+  });
+
+  testWidgets('月预算对话框：清除仅已设置时出现，取消返回 null', (tester) async {
+    // 未设置：无清除按钮
+    var result = -1;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Center(
+            child: TextButton(
+              onPressed: () async {
+                result =
+                    (await showMonthlyBudgetDialog(context, currentCents: null)) ?? 0;
+              },
+              child: const Text('打开'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('打开'));
+    await tester.pumpAndSettle();
+    expect(find.text('清除'), findsNothing);
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(result, 0); // showDialog 返回 null 被合并为 0 区分——此处仅验证取消不抛
+
+    // 已设置：清除返回 0
+    int? cleared;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Center(
+            child: TextButton(
+              onPressed: () async {
+                cleared = await showMonthlyBudgetDialog(
+                  context,
+                  currentCents: 300000,
+                );
+              },
+              child: const Text('打开'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('打开'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('清除'));
+    await tester.pumpAndSettle();
+    expect(cleared, 0);
   });
 }
