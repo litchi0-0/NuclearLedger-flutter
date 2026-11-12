@@ -22,6 +22,9 @@
 - 图表分类色板改动须用 dataviz `validate_palette.js` 过检（明度带/彩度/
   色盲/常人四关，环形图含首尾对），参照
   `docs/superpowers/specs/2026-11-12-统计占比果茶色板-design.md`。
+- widget 测试里 `SharedPreferencesAsyncPlatform.instance` 的 InMemory 注入
+  必须发生在构造 `SharedPreferencesAsync()` 之前（构造时即校验平台实例，
+  顺序反了抛 StateError）。
 
 ## 素材授权
 
