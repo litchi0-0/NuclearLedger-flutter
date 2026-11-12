@@ -232,6 +232,9 @@ class _ExpenseTrendState extends State<ExpenseTrend> {
               builder: (context, bounds) => GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTapDown: (event) {
+                  // 未来月 + 已设置预算时 count == 0，clamp(0, -1) 会抛
+                  // ArgumentError，直接忽略点选。
+                  if (count == 0) return;
                   final width = math.max(
                     1.0,
                     bounds.maxWidth - _TrendPainter.left - _TrendPainter.right,
@@ -274,16 +277,17 @@ class _ExpenseTrendState extends State<ExpenseTrend> {
                 ),
               ),
             ),
-            Row(
-              children: [
-                Text('1$unit'),
-                if (count > 2) ...[
-                  const Spacer(),
-                  Text('${(count + 1) ~/ 2}$unit'),
+            if (count > 0)
+              Row(
+                children: [
+                  Text('1$unit'),
+                  if (count > 2) ...[
+                    const Spacer(),
+                    Text('${(count + 1) ~/ 2}$unit'),
+                  ],
+                  if (count > 1) ...[const Spacer(), Text('$count$unit')],
                 ],
-                if (count > 1) ...[const Spacer(), Text('$count$unit')],
-              ],
-            ),
+              ),
           ],
         ],
       ),

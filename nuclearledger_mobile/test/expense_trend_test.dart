@@ -196,4 +196,24 @@ void main() {
     await tester.tap(find.text('设置月预算'));
     expect(tapped, 2);
   });
+
+  testWidgets('未来月有预算：空数据点击图表不崩溃', (tester) async {
+    final now = DateTime.now();
+    await tester.pumpWidget(
+      host(
+        ExpenseTrend(
+          rows: const [],
+          month: DateTime(now.year, now.month + 1),
+          annual: false,
+          onPeriodChanged: (_) {},
+          budgetCents: 300000,
+        ),
+      ),
+    );
+    await tester.tap(
+      find.byWidgetPredicate((w) => w is SizedBox && w.height == 138),
+    );
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+  });
 }
