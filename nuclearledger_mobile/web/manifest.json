@@ -1,11 +1,11 @@
 {
-    "name": "nuclearledger_mobile",
-    "short_name": "nuclearledger_mobile",
+    "name": "核记账",
+    "short_name": "核记账",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#F4E6C6",
+    "theme_color": "#284E3C",
+    "description": "核记账：本地记账、账单导入与统计。",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
